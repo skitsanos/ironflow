@@ -76,13 +76,13 @@ unicode-script = "0.5.8"
 # the default `ego-tree` backend is off (IF-237). Keep all three, and ammonia's
 # html5ever, on one release line: a second html5ever in the graph means htmd
 # and IronFlow no longer share one tree type.
-htmd = { version = "0.6.0", default-features = false, features = ["rcdom"] }
+htmd = { version = "0.7.0", default-features = false, features = ["rcdom"] }
 markup5ever_rcdom = "0.40"
 html5ever = "0.40"
 ammonia = "4.1.2"
 zip = "9.0.5"
 quick-xml = "0.42.0"
-calamine = { version = "0.38", default-features = false }
+calamine = { version = "0.39", default-features = false }
 lopdf = { version = "0.47", default-features = false }
 image = { version = "0.25.10", default-features = false, features = [
     "bmp", "ff", "gif", "hdr", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "webp",

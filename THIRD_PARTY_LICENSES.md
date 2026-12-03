@@ -9,7 +9,7 @@ tree, `OFL.txt` in the release archives, `fonts-OFL.txt` in the image).
 This file is generated from `Cargo.lock` by
 `bun --no-env-file scripts/third_party_notices.ts write`; do not edit it by
 hand. It covers every crate reachable from IronFlow through normal or build
-dependencies with all Cargo features enabled (553 crates), so it also lists
+dependencies with all Cargo features enabled (554 crates), so it also lists
 crates that only the `-full` archives and the container image include. Rows
 carry no version: the exact versions linked into a binary are those in the
 `Cargo.lock` of the source revision it was built from. Where a crate offers
@@ -107,6 +107,7 @@ at the listed source.
 | caseless | MIT | MIT | https://github.com/unicode-rs/rust-caseless |
 | cbc | MIT OR Apache-2.0 | MIT | https://github.com/RustCrypto/block-modes |
 | cc | MIT OR Apache-2.0 | MIT | https://github.com/rust-lang/cc-rs |
+| cfb | MIT | MIT | https://github.com/mdsteele/rust-cfb |
 | cfg-if | MIT OR Apache-2.0 | MIT | https://github.com/rust-lang/cfg-if |
 | cfg_aliases | MIT | MIT | https://github.com/katharostech/cfg_aliases |
 | chacha20 | MIT OR Apache-2.0 | MIT | https://github.com/RustCrypto/stream-ciphers |
@@ -598,7 +599,7 @@ Each license below applies to the crates whose "Used under" column names it.
 
 ### MIT
 
-Used by 467 crates.
+Used by 468 crates.
 
 ```text
 MIT License

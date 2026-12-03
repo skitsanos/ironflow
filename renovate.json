@@ -11,7 +11,7 @@
     {
       "customType": "regex",
       "managerFilePatterns": ["/^\\.github/workflows/.*\\.ya?ml$/"],
-      "matchStrings": ["dtolnay/rust-toolchain@(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "matchStrings": ["dtolnay/rust-toolchain@[a-f0-9]{40}[^\\r\\n]*\\r?\\n[ \\t]+with:\\r?\\n[ \\t]+toolchain: (?<currentValue>\\d+\\.\\d+\\.\\d+)"],
       "depNameTemplate": "rust",
       "datasourceTemplate": "rust-version"
     },
@@ -24,12 +24,6 @@
     }
   ],
   "packageRules": [
-    {
-      "description": "The toolchain action is addressed by the Rust version its tag names; the regex manager above reads that tag, so it stays version-pinned instead of digest-pinned.",
-      "matchManagers": ["github-actions"],
-      "matchPackageNames": ["dtolnay/rust-toolchain"],
-      "pinDigests": false
-    },
     {
       "description": "Keep local/CI Rust pins and the official Docker builder image in one toolchain update.",
       "matchDatasources": ["rust-version", "docker"],
