@@ -419,7 +419,7 @@ depended on directly ([IF-231](issues/IF-231.md)):
 
 | Advisory | Crate | Outcome |
 | --- | --- | --- |
-| [RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543.html) | `chrono` | Reported as unmaintained; no vulnerability and no patched version. IronFlow's own time handling moved to `jiff` in four stages, finished on 2026-11-18: the only module that still uses `chrono` is the adapter that hands wall-clock values to `cron`, with no optional feature enabled. The crate stays in `Cargo.lock` through `cron` and `rmcp`, so one reviewed exception remains, described below. |
+| [RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543.html) | `chrono` | Reported as unmaintained; no vulnerability and no patched version. IronFlow's own time handling moved to `jiff` in four stages, finished on 2026-11-18: the only module that still uses `chrono` is the adapter that hands wall-clock values to `cron`, with no optional feature enabled. The crate stays in `Cargo.lock` through `cron` and this adapter, so one reviewed exception remains, described below. |
 | [RUSTSEC-2026-0555](https://rustsec.org/advisories/RUSTSEC-2026-0555.html) | `chrono-tz` | Removed. Schedule time zones now use `jiff` with the IANA database compiled into the binary, and the exception is retired. The policy test fails if `chrono-tz` returns to `Cargo.lock`. |
 
 Updating `calamine` was not free of risk. Version 0.38 builds a style record
@@ -462,12 +462,12 @@ no version fixes it ([IF-231](issues/IF-231.md)).
 - **Exposure.** None known. IronFlow parses no date and formats none with
   `chrono`: `scheduler/cron_boundary.rs` passes it wall-clock values built
   field by field and reads the next match back. The `cron` crate does its
-  calendar arithmetic on `chrono` types, and `rmcp` reads the clock through
-  it. A future defect in that arithmetic would not be fixed upstream.
-- **Exit.** The entry is removed when `cron` and `rmcp` no longer resolve
-  `chrono`, or when the advisory is withdrawn. A repository policy test fails
+  calendar arithmetic on `chrono` types. A future defect in that arithmetic
+  would not be fixed upstream.
+- **Exit.** The entry is removed when `cron` and its IronFlow adapter no longer
+  resolve `chrono`, or when the advisory is withdrawn. A repository policy test fails
   if the entry outlives the crate in `Cargo.lock`, if any crate other than
-  `cron`, `rmcp` and IronFlow itself resolves it, if IronFlow enables one of
+  `cron` and IronFlow itself resolves it, if IronFlow enables one of
   its features, or if a module other than the adapter imports it. Reviewed on
   2026-11-18; reviewed again by 2026-12-17.
 
@@ -580,8 +580,8 @@ Renovate adds a note to the update pull request. Before changing that file:
    conclusion in the issue registry, then update the version, date and record
    in `scripts/reviewed_archive_readers.json`.
 
-GitHub Actions in every workflow are pinned to commit SHAs with the version
-noted in a comment; Renovate's `helpers:pinGitHubActionDigests` preset keeps
-the digests current. The only exception is `dtolnay/rust-toolchain`, whose tag
-is the Rust version that `rust-toolchain.toml` and the Docker builder image
-must match, so the toolchain update group pins it by version instead.
+GitHub Actions are pinned to commit SHAs with their source version or branch
+noted in a comment. Renovate's `helpers:pinGitHubActionDigests` preset keeps
+the digests current. The pinned Rust setup action takes an explicit
+`toolchain` input, updated in the same group as `rust-toolchain.toml` and the
+Docker builder image. CI does not depend on an action tag for each Rust patch.

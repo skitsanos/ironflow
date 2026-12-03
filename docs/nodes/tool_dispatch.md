@@ -107,7 +107,7 @@ inherited.
 flow:step("ask", nodes.llm({
     provider = "openai",
     mode = "chat",
-    model = "gpt-5-mini",
+    model = "gpt-6-luna",
     output_key = "assistant",
     messages = {
         { role = "user", content = "What is the weather in Berlin?" },

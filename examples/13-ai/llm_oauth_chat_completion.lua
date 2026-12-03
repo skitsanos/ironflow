@@ -13,6 +13,7 @@ Environment variables:
 - OAUTH_CLIENT_SECRET
 - OAUTH_SCOPE (optional)
 - OAUTH_BASE_URL
+- OAUTH_CHAT_MODEL (optional gateway model ID; defaults to gpt-6-luna)
 ]]
 
 local flow = Flow.new("llm_oauth_chat_completion")
@@ -53,11 +54,11 @@ flow:step("chat", nodes.llm({
     chat_path = "/chat/completions",
     api_key = "${ctx.access_token}",
     auth_type = "bearer",
-    model = "gpt-5-mini",
+    model = env("OAUTH_CHAT_MODEL") or "gpt-6-luna",
     prompt = "Hello",
     output_key = "oauth_llm",
-    temperature = 0.3,
-    max_tokens = 64
+    max_output_tokens = 256,
+    extra = { reasoning_effort = "none" }
 })):depends_on("extract_token")
 
 flow:step("show", nodes.log({

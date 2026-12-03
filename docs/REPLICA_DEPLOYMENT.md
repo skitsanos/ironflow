@@ -29,7 +29,8 @@ these store TLS features. Do not work around that limitation by disabling
 required encryption or certificate verification. See
 [encrypted shared stores](CLI_REFERENCE.md#encrypted-shared-stores).
 Do not mount a JSON/SQLite directory into
-multiple containers and treat it as a distributed database.
+multiple containers and treat it as a distributed database. SQLite files use
+WAL, which needs every process that opens them on one host.
 
 The URL check verifies the selected dialect, not deployment topology. Operators
 must still point every replica at the intended shared services and table/key
@@ -276,6 +277,12 @@ no longer published, IF-220), schedule
 uniqueness, SIGTERM draining with a `503` readiness answer on new connections,
 real SIGKILL lease reconciliation, arbitrary UID
 execution, and a read-only root filesystem.
+
+The stack's PostgreSQL image (`deploy/replica/docker-compose.yml`) is the one
+major-version tag that the integration gate, the CI storage job and the live
+TLS acceptance also run. `scripts/tests/postgres_image.test.ts` fails when the
+four disagree, and Renovate proposes the next major for all of them in one
+update (IF-263).
 
 ```bash
 IRONFLOW_RUN_REPLICA_ACCEPTANCE=1 bun run scripts/replica_acceptance.ts

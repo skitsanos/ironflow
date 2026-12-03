@@ -101,9 +101,29 @@ without that parameter introduces no receiver.
 Undefined globals are warnings by default, so validation still exits
 successfully while reporting the source line and column. Embedded code-source
 locations use `step[NAME].source:LINE:COLUMN`; their positions are relative to
-the decoded source string. Use `--strict` to treat any Lua warning as a
+the decoded source string. Use `--strict` to treat any warning as a
 validation failure. Invalid embedded syntax and function handlers that capture
 outer locals are always rejected.
+
+For the submitted flow, validation also warns when a `template_render`
+placeholder appears to read an `http_get` output from the wrong response
+mode, uses `prefix.data` or `prefix.artifact`, or reads the output before its
+producer phase has completed. Other node outputs and dynamic Lua reads are
+not inferred. An unrelated key may come from caller context and is not a
+validation error. Use repeatable `--context-key KEY` when a caller supplies
+a top-level key that overlaps with one of these checks.
+
+`--format json` writes one JSON object with `schema_version`, `file`,
+`valid`, and `diagnostics`. Diagnostics include a stable `code`, `severity`,
+and `message`, plus `step`, `line`, and `column` where known. Embedded Lua
+locations are relative to the embedded source; context warnings identify the
+step but do not claim a line number. Lua `print()` during flow loading goes
+to the validation log, not stdout. The exit status still reflects validity,
+including warnings under `--strict`.
+
+```bash
+ironflow validate flow.lua --strict --format json
+```
 
 #### Child flows
 
@@ -173,6 +193,19 @@ List all registered node types with descriptions.
 
 ```bash
 ironflow nodes
+```
+
+`ironflow nodes describe http_get --format json` returns the installed
+version's output contract, including defaults, output key patterns for each
+response mode on success, and an executable Lua example. Replace
+`{output_key}` in each pattern with the configured prefix (default: `http`).
+The example expects an initial context key `url` and passes the response to
+a dependent step. Currently, only `http_get` has a describable contract;
+`ironflow nodes` still lists all registered nodes.
+
+```bash
+ironflow nodes describe http_get --format json | jq -r .example > flow.lua
+ironflow validate flow.lua --strict
 ```
 
 ---
@@ -651,6 +684,44 @@ Runs %41"` from a directory whose own path contains a space, confirm that
 run `ironflow list --store-dir` with the absolute path of that directory and
 confirm the run is listed.
 
+#### SQLite journal mode and backups
+
+The SQLite state and event stores switch every database file they open to
+write-ahead logging (WAL), new and existing files alike (IF-267). `serve` reads
+and writes one database from the API, the scheduler and the run executors at
+once: under SQLite's rollback journal a task update had to wait for every open
+run inspection or listing and failed after the 5 s busy timeout, while in WAL
+it commits beside them. Commits stay `synchronous = FULL`, so a reported
+commit survives a power loss as before.
+
+- WAL keeps two side files next to the database, `ironflow.sqlite-wal` and
+  `ironflow.sqlite-shm` (and the same for `ironflow-events.sqlite`). They are
+  part of the database: never delete them, and keep them with the database
+  when it is moved. SQLite creates them with the database file's own
+  permissions. On Unix IronFlow creates a missing default database file as
+  `0600`, so all three files are owner-only inside the owner-only store
+  directory; an existing file keeps its mode, and a file named by a configured
+  `sqlite:` URL is created by SQLite under the umask. Every CLI command,
+  and `serve` on SIGTERM or Ctrl-C, closes its connections before it exits,
+  which folds the WAL into the database file and removes both side files.
+  They stay while IronFlow runs, after a crash or `kill -9`, and when a
+  connection is still busy 5 s after the command ends (IronFlow then logs a
+  warning); the next open folds them back in.
+- Back up a running store with `sqlite3 ironflow.sqlite ".backup backup.sqlite"`
+  or `VACUUM INTO 'backup.sqlite'`, or stop IronFlow and copy the whole store
+  directory. Copying `ironflow.sqlite` alone can miss commits still in the WAL.
+- WAL needs shared memory between the processes that open the file, so every
+  one of them must run on the same host. Set `IRONFLOW_SQLITE_WAL=false` for a
+  database on a network filesystem (NFS, SMB, a `\\server\share` path) or any
+  filesystem that cannot provide it; the stores then switch the file back to
+  the rollback journal. For Docker mounts, check the underlying filesystem.
+- Changing journal mode needs exclusive access. If WAL cannot be enabled,
+  the store warns and continues in the current mode. With
+  `IRONFLOW_SQLITE_WAL=false`, the store refuses to open unless SQLite
+  confirms rollback mode (`DELETE`). Close other connections, make sure the
+  directory is writable, and retry. Use the same setting in every process
+  that opens the database.
+
 ### Encrypted shared stores
 
 Source builds with `--features postgres` enable SQLx Rustls/ring TLS; builds
@@ -683,7 +754,9 @@ approved unencrypted connection is appropriate.
 Run `bun --no-env-file scripts/test_store_tls.ts target/debug/ironflow` after building
 the combined feature binary to test disposable TLS-only stores, CLI and API
 workflows, restart persistence, `db_query` over `require`/`verify-ca`/`verify-full`
-with the default store, and rejection of wrong CAs/hostnames/plaintext. The
+with the default store, and rejection of wrong CAs/hostnames/plaintext. It
+starts the same PostgreSQL major-version image as the integration gate, CI and
+the replica stack, and `redis:latest`. The
 script removes its containers and key material on completion and on
 SIGINT/SIGTERM.
 
@@ -779,13 +852,14 @@ Or via environment variables (override config file):
 | `IRONFLOW_RUNTIME_SHUTDOWN_SECONDS` | `5` | Seconds blocking workers that cannot be interrupted may keep the process alive after any command has returned (`1..=3600`) |
 | `IRONFLOW_EVENT_MEMORY_CAPACITY` | `10000` | Positive global event/fence count when the event backend is `memory`; a fixed 64 MiB retained-heap estimate is enforced independently |
 | `IRONFLOW_SQL_TABLE_PREFIX` | `ironflow_` | SQL table/index prefix for SQLite/Postgres state and event stores |
+| `IRONFLOW_SQLITE_WAL` | `true` | `false` keeps SQLite state and event databases in the rollback journal instead of WAL, for network filesystems; accepts only `true` or `false`, and any other value fails startup. See [SQLite journal mode and backups](#sqlite-journal-mode-and-backups). |
 | `REDIS_URL` | `redis://127.0.0.1:6379` | Redis connection URL |
 | `REDIS_PREFIX` | `ironflow:` | Key prefix for Redis keys |
 | `REDIS_TTL` | — | TTL seconds for Redis run/event keys and event-deletion fences: `1..=99,999,999,999` (no expiration if unset). State mutations and event publishes refresh their keys; the first successful event deletion sets the fence expiry, while same-owner retries preserve that original lifetime. With `schedules:` configured, keep it greater than the largest `grace_seconds` plus 60: `ironflow serve` logs a warning for each schedule it does not cover (see [Record retention and deleted runs](#record-retention-and-deleted-runs)). Schedule claims do not use this TTL. |
 | `IRONFLOW_REDIS_RESPONSE_TIMEOUT_MS` | `500` | Milliseconds the Redis state and event stores wait for one response (`1..=600000`). The default is the client library's; raise it when a loaded Redis server or host makes store operations fail with `timed out`. A longer value also delays the detection of a server that has stopped answering, including for event publication, which gives up after 500 ms on its own. A malformed or out-of-range value stops startup. |
 
-When the state backend is `sqlite` (the default) and no URL is configured, IronFlow creates `ironflow.sqlite` under `IRONFLOW_STORE_DIR`, creating that directory with owner-only permissions on Unix and refusing a symbolic link in its place. Existing JSON store directories keep working with `IRONFLOW_STORE=json`; there is no automatic import between backends, so a deployment that switches backends starts with an empty run history unless it keeps the old selection.
-When `IRONFLOW_EVENT_STORE=sqlite` and no URL is configured, IronFlow creates `ironflow-events.sqlite` under `IRONFLOW_STORE_DIR`.
+When the state backend is `sqlite` (the default) and no URL is configured, IronFlow creates `ironflow.sqlite` under `IRONFLOW_STORE_DIR`, creating that directory with owner-only permissions on Unix and refusing a symbolic link in its place. A missing database file is created with mode `0600` on Unix, which its WAL side files inherit. Existing JSON store directories keep working with `IRONFLOW_STORE=json`; there is no automatic import between backends, so a deployment that switches backends starts with an empty run history unless it keeps the old selection.
+When `IRONFLOW_EVENT_STORE=sqlite` and no URL is configured, IronFlow creates `ironflow-events.sqlite` under `IRONFLOW_STORE_DIR` in the same way.
 Run state and run events are configured separately, so a deployment can store run records in one backend and stream event replay from another. Redis event storage is available behind `--features redis` and uses `REDIS_URL`, `REDIS_PREFIX`, and optional `REDIS_TTL`.
 Redis state mutations use revision-token compare-and-swap, while event payload/cursor publication is one idempotent Lua operation. These guarantees apply per operation; state and event writes are not a single transaction. The current multi-key layout supports standalone Redis, not Redis Cluster.
 
@@ -1719,6 +1793,7 @@ start.
 | `IRONFLOW_SHUTDOWN_GRACE_SECONDS` | `30` | Accepted-run drain before cancellation (`0..=3600` seconds) |
 | `IRONFLOW_RUNTIME_SHUTDOWN_SECONDS` | `5` | Wait for uninterruptible blocking workers after the command returns (`1..=3600` seconds) |
 | `IRONFLOW_SQL_TABLE_PREFIX` | `ironflow_` | SQL table/index prefix for SQLite/Postgres state and event stores |
+| `IRONFLOW_SQLITE_WAL` | `true` | `false` keeps SQLite state and event databases in the rollback journal instead of WAL, for network filesystems; accepts only `true` or `false`, and any other value fails startup. See [SQLite journal mode and backups](#sqlite-journal-mode-and-backups). |
 | `FLOWS_DIR` | — | Flow files directory |
 | `MAX_BODY` | `1048576` | Max request body size (bytes) |
 | `IRONFLOW_API_KEY` | — | API key required for non-loopback API servers. Present but empty fails startup unless unauthenticated access is enabled explicitly. |

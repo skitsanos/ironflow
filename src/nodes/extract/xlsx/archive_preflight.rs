@@ -62,12 +62,10 @@ const COMPOUND_FILE_SIGNATURE: &[u8; 8] = b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1";
 /// Refuse a file that starts with a compound-file header (IF-218).
 ///
 /// `calamine::Xlsx::new` probes its input for a compound file, to report
-/// password protection, before it opens the ZIP. The probe follows sector
-/// chains taken from the file without a cycle check, so a looping chain grows
-/// a buffer without bound. A ZIP may begin with arbitrary bytes, so a package
-/// that passes every ZIP check can still carry such a header; the probe does
-/// nothing for any other leading bytes. A genuine `.xlsx` never starts this
-/// way, and a real compound file is not a ZIP and was already refused later.
+/// password protection, before it opens the ZIP. Older versions could follow
+/// a looping sector chain without a bound. A ZIP may begin with arbitrary
+/// bytes, so reject the compound-file signature before handing the input to
+/// that parser. A genuine `.xlsx` never starts with this signature.
 fn refuse_compound_file<R: Read + Seek>(reader: &mut R, path: &Path) -> Result<()> {
     let mut signature = [0_u8; COMPOUND_FILE_SIGNATURE.len()];
     reader.seek(std::io::SeekFrom::Start(0))?;

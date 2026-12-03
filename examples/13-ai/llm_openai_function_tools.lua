@@ -16,7 +16,8 @@ local flow = Flow.new("llm_openai_function_tools")
 flow:step("ask", nodes.llm({
     provider = "openai",
     mode = "chat",
-    model = "gpt-5-mini",
+    model = "gpt-6-luna",
+    extra = { reasoning_effort = "none" },
     output_key = "weather_tool",
     messages = {
         {
@@ -93,7 +94,8 @@ flow:step("run_tool", nodes.code({
 flow:step("final", nodes.llm({
     provider = "openai",
     mode = "chat",
-    model = "gpt-5-mini",
+    model = "gpt-6-luna",
+    extra = { reasoning_effort = "none" },
     output_key = "weather_summary",
     prompt = "Respond with one concise sentence using this tool result only: ${ctx.weather_tool_report}",
 })):depends_on("run_tool")

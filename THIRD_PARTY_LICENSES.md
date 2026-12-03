@@ -9,7 +9,7 @@ tree, `OFL.txt` in the release archives, `fonts-OFL.txt` in the image).
 This file is generated from `Cargo.lock` by
 `bun --no-env-file scripts/third_party_notices.ts write`; do not edit it by
 hand. It covers every crate reachable from IronFlow through normal or build
-dependencies with all Cargo features enabled (557 crates), so it also lists
+dependencies with all Cargo features enabled (554 crates), so it also lists
 crates that only the `-full` archives and the container image include. Rows
 carry no version: the exact versions linked into a binary are those in the
 `Cargo.lock` of the source revision it was built from. Where a crate offers
@@ -107,6 +107,7 @@ at the listed source.
 | caseless | MIT | MIT | https://github.com/unicode-rs/rust-caseless |
 | cbc | MIT OR Apache-2.0 | MIT | https://github.com/RustCrypto/block-modes |
 | cc | MIT OR Apache-2.0 | MIT | https://github.com/rust-lang/cc-rs |
+| cfb | MIT | MIT | https://github.com/mdsteele/rust-cfb |
 | cfg-if | MIT OR Apache-2.0 | MIT | https://github.com/rust-lang/cfg-if |
 | cfg_aliases | MIT | MIT | https://github.com/katharostech/cfg_aliases |
 | chacha20 | MIT OR Apache-2.0 | MIT | https://github.com/RustCrypto/stream-ciphers |
@@ -190,7 +191,6 @@ at the listed source.
 | font-types | MIT OR Apache-2.0 | MIT | https://github.com/googlefonts/fontations |
 | fontique | Apache-2.0 OR MIT | MIT | https://github.com/linebender/parley |
 | form_urlencoded | MIT OR Apache-2.0 | MIT | https://github.com/servo/rust-url |
-| fraction | MIT OR Apache-2.0 | MIT | https://github.com/dnsl48/fraction.git |
 | fs_extra | MIT | MIT | https://github.com/webdesus/fs_extra |
 | futures | MIT OR Apache-2.0 | MIT | https://github.com/rust-lang/futures-rs |
 | futures-channel | MIT OR Apache-2.0 | MIT | https://github.com/rust-lang/futures-rs |
@@ -298,6 +298,7 @@ at the listed source.
 | markup5ever_rcdom | MIT OR Apache-2.0 | MIT | https://github.com/servo/html5ever |
 | matchers | MIT | MIT | https://github.com/hawkw/matchers |
 | matchit | MIT AND BSD-3-Clause | MIT, BSD-3-Clause | https://github.com/ibraheemdev/matchit |
+| maybe-dangling | Zlib OR MIT OR Apache-2.0 | MIT | https://github.com/danielhenrymantilla/maybe-dangling.rs |
 | md-5 | MIT OR Apache-2.0 | MIT | https://github.com/RustCrypto/hashes |
 | memchr | Unlicense OR MIT | MIT | https://github.com/BurntSushi/memchr |
 | memchr-n | MIT OR Apache-2.0 | MIT | https://github.com/Dr-Emann/memchr_n |
@@ -316,14 +317,10 @@ at the listed source.
 | nom | MIT | MIT | https://github.com/rust-bakery/nom |
 | noyalib | MIT OR Apache-2.0 | MIT | https://github.com/sebastienrousseau/noyalib |
 | nu-ansi-term | MIT | MIT | https://github.com/nushell/nu-ansi-term |
-| num | MIT OR Apache-2.0 | MIT | https://github.com/rust-num/num |
 | num-bigint | MIT OR Apache-2.0 | MIT | https://github.com/rust-num/num-bigint |
 | num-cmp | MIT/Apache-2.0 | MIT | https://github.com/lifthrasiir/num-cmp |
-| num-complex | MIT OR Apache-2.0 | MIT | https://github.com/rust-num/num-complex |
 | num-conv | MIT OR Apache-2.0 | MIT | https://github.com/jhpratt/num-conv |
 | num-integer | MIT OR Apache-2.0 | MIT | https://github.com/rust-num/num-integer |
-| num-iter | MIT OR Apache-2.0 | MIT | https://github.com/rust-num/num-iter |
-| num-rational | MIT OR Apache-2.0 | MIT | https://github.com/rust-num/num-rational |
 | num-traits | MIT OR Apache-2.0 | MIT | https://github.com/rust-num/num-traits |
 | objc2-core-foundation | Zlib OR Apache-2.0 OR MIT | MIT | https://github.com/madsmtm/objc2 |
 | objc2-system-configuration | Zlib OR Apache-2.0 OR MIT | MIT | https://github.com/madsmtm/objc2 |
@@ -602,7 +599,7 @@ Each license below applies to the crates whose "Used under" column names it.
 
 ### MIT
 
-Used by 471 crates.
+Used by 468 crates.
 
 ```text
 MIT License

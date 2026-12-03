@@ -82,8 +82,8 @@ credentialed, local-state, and platform-specific flow at the same time.
 - **if_http_status.lua** — Route by HTTP status with success/code-class routes
 - **status_inspection_retry.lua** — Return non-2xx responses for flow-level classification with status retry controls
 - **if_body_contains.lua** — Route by checking whether response content includes a pattern
-- **openai_chat_completions.lua** — OpenAI Chat Completions API (gpt-4o-mini)
-- **openai_responses.lua** — OpenAI Responses API (`gpt-5-nano`)
+- **openai_chat_completions.lua** — OpenAI Chat Completions API (gpt-6-luna)
+- **openai_responses.lua** — OpenAI Responses API (`gpt-6-luna`)
 - **openai_with_extract.lua** — Chat Completions + function handler to extract the reply
 - **http_methods.lua** — Generic http_request, http_put, and http_delete
 - **outbound_destination_policy.lua** — Refuse private and metadata addresses per node (`block_private_network`) or for the whole process (`IRONFLOW_BLOCK_PRIVATE_NETWORK`, with `IRONFLOW_PRIVATE_NETWORK_ALLOWLIST` for a local model server); offline, fails on purpose
@@ -166,13 +166,13 @@ credentialed, local-state, and platform-specific flow at the same time.
 
 ## 13-ai
 - **embed_openai.lua** — Text embeddings via OpenAI API in bounded batches
-- **embed_ollama.lua** — Text embeddings via local Ollama
+- **embed_ollama.lua** — Text embeddings via local Ollama; start Ollama and run `ollama pull embeddinggemma-2:270m`
 - **embed_oauth.lua** — Text embeddings via OAuth-authenticated endpoint
-- **oauth_chat_completion.lua** — OAuth token flow + OpenAI chat completion on OAUTH_BASE_URL (`gpt-5-mini`)
-- **llm_oauth_chat_completion.lua** — OAuth client-credentials + `nodes.llm` chat completion on OAUTH_BASE_URL
-- **llm_groq_chat.lua** — Unified `nodes.llm` chat example using Groq (`llama-3.1-8b-instant`)
-- **vtt_sentiment_analysis.lua** — Extract a VTT transcript and run OAuth-backed sentiment analysis with `gpt-5-mini`
-- **vtt_sentiment_analysis_compare.lua** — Compare `gpt-5-mini` vs `gpt-5` on the versioned synthetic transcript
+- **oauth_chat_completion.lua** — OAuth token flow + OpenAI-compatible chat completion on `OAUTH_BASE_URL` (`OAUTH_CHAT_MODEL`, default `gpt-6-luna`)
+- **llm_oauth_chat_completion.lua** — OAuth client credentials + `nodes.llm` chat completion using the same gateway and model settings
+- **llm_groq_chat.lua** — Unified `nodes.llm` chat example using Groq (`openai/gpt-oss-20b`)
+- **vtt_sentiment_analysis.lua** — Extract a VTT transcript and run OAuth-backed sentiment analysis with `gpt-6-luna`
+- **vtt_sentiment_analysis_compare.lua** — Compare two models on the synthetic transcript; `OAUTH_CHAT_MODEL` and `OAUTH_COMPARE_MODEL` override the Luna and Terra defaults
 - **llm_openai_chat.lua** — Unified `nodes.llm` chat example using OpenAI-compatible providers
 - **llm_openai_function_tools.lua** — Function/tool-calling with `nodes.llm` against OpenAI-compatible responses
 - **llm_openai_response_format.lua** — OpenAI `response_format` demo (`json_object` + `json_schema`)
@@ -184,7 +184,7 @@ credentialed, local-state, and platform-specific flow at the same time.
 - **tool_time_subworkflow.lua** — Reusable current-time subworkflow used by tool dispatch example
 - **tool_unknown_subworkflow.lua** — Handles unknown tool calls for fallback/error demonstration
 - **llm_azure_chat.lua** — Unified `nodes.llm` chat example using Azure OpenAI deployment
-- **llm_gemini_chat.lua** — Unified `nodes.llm` chat example using Gemini OpenAI-compatible endpoint
+- **llm_gemini_chat.lua** — Unified `nodes.llm` chat example using `gemini-3.8-flash` through Gemini's OpenAI-compatible endpoint
 - **pdf_gemini_rag_schema.lua** — Convert an image-first PDF into generic page blocks and RAG chunks with Gemini `json_schema`
 - **pdf_gemini_reconstruct_schema.lua** — Reconstruct the first page of the synthetic PDF with Gemini using extracted text plus a rendered page image
 - **pptx_gemini_reconstruct.lua** — Reconstruct the first PPTX slides as text using Gemini with structured extraction plus a rendered preview image
@@ -330,14 +330,14 @@ duplicated, unclassified, or inconsistent entries.
 
 | Category | Count | Default CI execution |
 | --- | ---: | --- |
-| Offline | 43 | Fixture-backed deterministic subset |
+| Offline | 46 | Fixture-backed deterministic subset |
 | Offline with outputs/processes | 29 | Fixture-backed local-output cases and MCP stdio use isolated paths; others require isolated outputs |
 | Public/local network | 10 | No |
 | Credentialed external service | 52 | No |
 | Server/manual HTTP or scheduler | 8 | No |
-| Composition parent/helper flow | 18 | Exercised as coordinated cases where applicable |
+| Composition parent/helper flow | 20 | Exercised as coordinated cases where applicable |
 
-All 160 flows are still parsed by `ironflow validate`. Twelve fixture-backed
+All 165 flows are parsed by `ironflow validate`. Fourteen fixture-backed
 offline flows and the local MCP stdio example also run from a disposable
 working directory as part of:
 

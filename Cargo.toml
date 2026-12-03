@@ -1,6 +1,6 @@
 [package]
 name = "ironflow"
-version = "1.23.0"
+version = "1.23.1"
 edition = "2024"
 # IF-162: integration tests are declared below as area binaries; see tests/<area>/main.rs.
 autotests = false
@@ -15,7 +15,7 @@ tree-sitter = "0.27.0"
 tree-sitter-lua = "0.5.0"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.150"
-noyalib = "0.0.63"
+noyalib = "0.0.64"
 clap = { version = "4.6.1", features = ["derive", "env"] }
 anyhow = "1.0.102"
 thiserror = "2.0.18"
@@ -55,7 +55,7 @@ aws-smithy-http-client = { version = "1.5.2", features = ["rustls-aws-lc"] }
 aws-smithy-runtime-api = { version = "1.21.0", features = ["client"] }
 http-body-util = "0.1"
 csv = "1.4.0"
-jsonschema = "0.61"
+jsonschema = "0.64"
 dotenvy = "0.15.7"
 sha2 = "0.11"
 md-5 = "0.11"
@@ -64,7 +64,7 @@ axum = "0.8.9"
 tower-http = { version = "0.7.0", features = ["cors", "fs", "trace"] }
 base64 = "0.23.0"
 comrak = { version = "1.0", default-features = false }
-parley = { version = "0.13.0", default-features = false, features = ["std", "complex-scripts"] }
+parley = { version = "0.14.0", default-features = false, features = ["std", "complex-scripts"] }
 krilla = { version = "0.8.2", default-features = false, features = ["raster-images"] }
 unicode-bidi = "0.3"
 unicode-script = "0.5.8"
@@ -76,13 +76,13 @@ unicode-script = "0.5.8"
 # the default `ego-tree` backend is off (IF-237). Keep all three, and ammonia's
 # html5ever, on one release line: a second html5ever in the graph means htmd
 # and IronFlow no longer share one tree type.
-htmd = { version = "0.6.0", default-features = false, features = ["rcdom"] }
+htmd = { version = "0.7.0", default-features = false, features = ["rcdom"] }
 markup5ever_rcdom = "0.40"
 html5ever = "0.40"
 ammonia = "4.1.2"
 zip = "9.0.5"
 quick-xml = "0.42.0"
-calamine = { version = "0.38", default-features = false }
+calamine = { version = "0.39", default-features = false }
 lopdf = { version = "0.47", default-features = false }
 image = { version = "0.25.10", default-features = false, features = [
     "bmp", "ff", "gif", "hdr", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "webp",

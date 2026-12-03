@@ -137,6 +137,6 @@ pub(crate) fn resolve_model(
         .and_then(Value::as_str)
         .or_else(|| config.get(mode_key).and_then(Value::as_str))
         .or(azure_deployment)
-        .unwrap_or("gpt-5-mini")
+        .unwrap_or("gpt-6-luna")
         .to_string()
 }

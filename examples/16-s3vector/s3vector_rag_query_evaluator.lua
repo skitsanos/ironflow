@@ -190,13 +190,14 @@ flow:step("query_vectors_base", nodes.s3vector_query_vectors({
 -- Step 14: expand query with LLM alternatives.
 flow:step("expand_query", nodes.llm({
     provider = "openai",
-    model = "gpt-5-mini",
+    model = "gpt-6-luna",
     mode = "chat",
     prompt = "Rewrite this query into 3 short retrieval-focused alternatives."
           .. "Return JSON only with one key: expanded_queries (array of exactly 3 strings). No explanation.\n\n"
           .. "${ctx.query_text}",
     output_key = "query_expansion",
     extra = {
+        reasoning_effort = "none",
         response_format = {
             type = "json_schema",
             json_schema = {

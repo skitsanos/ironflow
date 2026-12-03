@@ -1,5 +1,5 @@
 -- Generate text embeddings using Ollama (local) from a sample PDF document
--- Requires Ollama running with nomic-embed-text model
+-- Start Ollama and run: ollama pull embeddinggemma-2:270m
 -- Document source: examples/fixtures/ironflow-sample.pdf (resolved from this flow)
 
 local flow = Flow.new("embed_ollama")
@@ -32,7 +32,7 @@ flow:step("prepare_chunks", nodes.foreach({
 
 flow:step("embed", nodes.ai_embed({
     provider = "ollama",
-    model = "nomic-embed-text",
+    model = "embeddinggemma-2:270m",
     input_key = "chunk_texts",
     output_key = "result"
 })):depends_on("prepare_chunks")

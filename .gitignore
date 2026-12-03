@@ -13,3 +13,13 @@ Taskfile.yaml
 docs/superpowers/
 .superpowers/
 media/
+
+# Keep the repository for developers: film, marketing and hand-over material
+# lives outside it.
+*.mp4
+*.mov
+*.webm
+docs/marketing/
+docs/promotion/
+/HANDOVER*.md
+/review-*.md

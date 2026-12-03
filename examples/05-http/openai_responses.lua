@@ -1,5 +1,5 @@
 -- OpenAI Responses API
--- Uses POST /v1/responses with gpt-5-nano
+-- Uses POST /v1/responses with gpt-6-luna
 -- Requirements: network access and OPENAI_API_KEY.
 local flow = Flow.new("openai_responses")
 
@@ -20,11 +20,12 @@ flow:step("respond", nodes.http_post({
     auth = { type = "bearer", token = env("OPENAI_API_KEY") },
     headers = { ["Content-Type"] = "application/json" },
     body = {
-        model = "gpt-5-nano",
+        model = "gpt-6-luna",
         input = {
             { role = "user", content = "${ctx.prompt}" }
         },
-        instructions = "You are a helpful assistant. Reply concisely."
+        instructions = "You are a helpful assistant. Reply concisely.",
+        reasoning = { effort = "low" }
     },
     timeout = 30,
     output_key = "response"
@@ -33,26 +34,28 @@ flow:step("respond", nodes.http_post({
 -- Keep response parsing simple and resilient for responses payload shapes.
 flow:step("extract_response", nodes.code({
     source = function(ctx)
-        local response = ctx.response or {}
+        local response = ctx.response_data or {}
         local output = response.output or {}
-        local text = ""
+        local parts = {}
 
-        if type(output) == "table" and #output > 0 then
-            local first = output[1]
-            if type(first) == "table" then
-                local content = first.content
-                if type(content) == "string" then
-                    text = content
-                elseif type(content) == "table" then
-                    for _, item in ipairs(content) do
-                        if type(item) == "table" and type(item.text) == "string" then
-                            text = text .. item.text
+        if type(output) == "table" then
+            for _, item in ipairs(output) do
+                if type(item) == "table" and item.type == "message" then
+                    if type(item.content) == "string" then
+                        table.insert(parts, item.content)
+                    elseif type(item.content) == "table" then
+                        for _, part in ipairs(item.content) do
+                            if type(part) == "table" and part.type == "output_text"
+                                and type(part.text) == "string" then
+                                table.insert(parts, part.text)
+                            end
                         end
                     end
                 end
             end
         end
 
+        local text = table.concat(parts)
         if text == "" then
             if type(response.output_text) == "string" then
                 text = response.output_text

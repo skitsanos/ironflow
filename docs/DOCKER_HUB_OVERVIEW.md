@@ -1,8 +1,12 @@
 # IronFlow
 
-IronFlow is a Rust workflow engine with Lua workflow definitions, a REST API,
-parallel DAG execution, retries, and durable run history.
+IronFlow is a single-binary workflow engine for building and running document
+extraction, analysis, and RAG pipelines on infrastructure you control.
 
+Workflows are defined in restricted Lua and executed by a Rust engine with a
+REST API, parallel DAG execution, retries, schedules, and durable run history.
+
+- [Website and use cases](https://ironflow.work)
 - [Source code](https://github.com/skitsanos/ironflow)
 - [Getting started](https://github.com/skitsanos/ironflow/blob/main/docs/GETTING_STARTED.md)
 - [Node documentation](https://github.com/skitsanos/ironflow/tree/main/docs/nodes)
@@ -20,7 +24,7 @@ Both registries receive the same build with matching tags:
 | --- | --- |
 | `latest` | Most recently published build from `main`. |
 | `develop` | Most recently published development build; may include unreleased changes. |
-| `1.23.0` | Published image for the stable 1.23.0 release. |
+| `X.Y.Z` | A stable release, such as the newest one listed under [Releases](https://github.com/skitsanos/ironflow/releases). The tag keeps the digest it was published with. |
 | `sha-<full-commit>` | A specific published source revision. |
 
 Check the repository's Tags tab for available images. Stable `X.Y.Z` tags are

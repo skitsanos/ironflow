@@ -8,13 +8,13 @@ Send a Chat Completions or Responses request to OpenAI, Azure OpenAI or an OpenA
 |-----------|------|----------|---------|-------------|
 | `provider` | string | No | `"openai"` | `openai`, `openai_compatible` (alias `compatible`), `azure` or `custom`. |
 | `mode` | string | No | `"chat"` | `chat`, `responses` or `auto` (`responses` only with `responses_input = true` and no `messages`). |
-| `model` | string | No | Selected Azure deployment; otherwise `"gpt-5-mini"` | Overrides the mode-specific `chat_model` or `responses_model`. |
+| `model` | string | No | Selected Azure deployment; otherwise `"gpt-6-luna"` | Overrides the mode-specific `chat_model` or `responses_model`. |
 | `prompt` | string | No | — | User prompt; interpolated. |
 | `input_key` | string | No | — | Context key holding the prompt, when `prompt` is absent. |
 | `messages` | array | No | — | Chat messages; interpolated. |
 | `messages_key` | string | No | — | Context key holding messages, used verbatim. |
 | `system_prompt` | string | No | — | System prompt; alias `system`. |
-| `temperature` | number | No | — | Not sent for models starting with `gpt-5`, `o1` or `o3`. |
+| `temperature` | number | No | — | Not sent for models starting with `gpt-5`, `o1` or `o3`. For GPT-6, sent only when `extra` explicitly sets the API's reasoning effort to `"none"`. |
 | `max_tokens` | number | No | — | Output-token limit. |
 | `max_output_tokens` | number | No | — | Output-token limit. |
 | `tools` | array | No | — | OpenAI-style tool definitions. |
@@ -32,6 +32,7 @@ One of `prompt`, `input_key`, `messages` or `messages_key` is required; the last
 ### Provider settings
 
 The endpoint and, except for `custom`, the credential are required.
+For a compatible or custom endpoint that does not serve `gpt-6-luna`, set a model available on that endpoint.
 
 | `provider` | Endpoint | Credential |
 |------------|----------|------------|
@@ -49,11 +50,14 @@ Azure routes each mode to its matching deployment. If only one deployment is con
 | `prompt` / `input_key` | user message | `input` |
 | `system_prompt` / `system` | system message | `instructions` |
 | `messages` / `messages_key` | `messages` | fails the step |
-| `max_tokens` | `max_tokens` | `max_output_tokens` |
+| `max_tokens` | `max_completion_tokens` for GPT-6; `max_tokens` otherwise | `max_output_tokens` |
 | `max_output_tokens` | `max_completion_tokens` | `max_output_tokens` |
 | `tools`, `tool_choice`, `response_format` | sent as given | fail the step; use `extra` |
 
 Responses mode cannot return tool results to the model; run tool loops in chat mode with [`tool_dispatch`](tool_dispatch.md).
+GPT-6 Luna requires `reasoning_effort = "none"` for Chat Completions tool calls.
+IronFlow sets it for requests with tools or tool-call history unless explicitly set in `extra`.
+To enable `temperature` with GPT-6, set `extra.reasoning_effort` in chat mode or `extra.reasoning.effort` in Responses mode to `"none"`.
 
 ### Image artifacts
 
@@ -102,7 +106,7 @@ A chat message `content` array may hold an `image_artifact` block with one of `s
 ```lua
 flow:step("chat", nodes.llm({
     provider = "openai",
-    model = "gpt-5-mini",
+    model = "gpt-6-luna",
     prompt = "Hello",
     output_key = "chat"
 }))
@@ -114,7 +118,7 @@ flow:step("chat", nodes.llm({
 flow:step("search", nodes.llm({
     provider = "openai",
     mode = "responses",
-    model = "gpt-4o-mini",
+    model = "gpt-6-luna",
     prompt = "Use web search to find ...",
     output_key = "search",
     extra = {
