@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use axum::extract::State;
@@ -30,11 +31,13 @@ pub struct Fixture {
 pub struct Server {
     pub base: String,
     pub state: Fixture,
+    client_id: String,
     task: tokio::task::JoinHandle<()>,
 }
 
 impl Server {
     pub async fn start(state: Fixture) -> Self {
+        static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
         let app = Router::new()
             .route("/embeddings", post(embed))
             .route("/api/embed", post(embed))
@@ -43,12 +46,19 @@ impl Server {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        Self { base, state, task }
+        // A loopback port can be reused before its cached token expires.
+        let client_id = format!("fixture-{}", NEXT_CLIENT.fetch_add(1, Ordering::Relaxed));
+        Self {
+            base,
+            state,
+            client_id,
+            task,
+        }
     }
 
     pub fn config(&self, provider: &str) -> Value {
         json!({"provider": provider, "base_url": self.base, "ollama_host": self.base,
-            "token_url": format!("{}/token", self.base), "client_id": "fixture",
+            "token_url": format!("{}/token", self.base), "client_id": self.client_id,
             "client_secret": "synthetic-fixture", "api_key": "synthetic-fixture",
             "input_key": "texts", "source_key": "text"})
     }
