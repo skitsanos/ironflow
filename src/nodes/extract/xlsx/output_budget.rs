@@ -1,7 +1,7 @@
 //! Cumulative decoded/result byte accounting for workbook extraction.
 
 use anyhow::Result;
-use calamine::{Data, DataRef};
+use calamine::{CellErrorType, Data, DataRef};
 
 /// Bytes still available while decoding and constructing a workbook result.
 ///
@@ -78,6 +78,7 @@ fn decoded_cell_bytes(cell: &Data) -> u64 {
         Data::Float(_) => 24,
         Data::DateTime(_) => 19,
         Data::Bool(_) => 5,
+        Data::Error(CellErrorType::Other(value)) => (value.len() as u64).max(4),
         Data::Error(_) | Data::Empty => 4,
     }
 }
@@ -92,6 +93,7 @@ fn decoded_data_ref_bytes(cell: &DataRef<'_>) -> u64 {
         DataRef::Float(_) => 24,
         DataRef::DateTime(_) => 19,
         DataRef::Bool(_) => 5,
+        DataRef::Error(CellErrorType::Other(value)) => (value.len() as u64).max(4),
         DataRef::Error(_) | DataRef::Empty => 4,
     }
 }
@@ -99,7 +101,7 @@ fn decoded_data_ref_bytes(cell: &DataRef<'_>) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::OutputBudget;
-    use calamine::{Data, DataRef};
+    use calamine::{CellErrorType, Data, DataRef};
 
     #[test]
     fn repeated_string_values_are_charged_per_reference() {
@@ -126,5 +128,19 @@ mod tests {
             .to_string();
 
         assert!(error.contains("needs at least 4"), "{error}");
+    }
+
+    #[test]
+    fn unknown_excel_errors_charge_the_retained_text() {
+        let value = CellErrorType::Other("x".repeat(32));
+
+        let mut budget = OutputBudget::new(31);
+        assert!(
+            budget
+                .charge_data_ref(&DataRef::Error(value.clone()), "Sheet")
+                .is_err()
+        );
+        let mut budget = OutputBudget::new(31);
+        assert!(budget.charge_cell(&Data::Error(value), "Sheet").is_err());
     }
 }
