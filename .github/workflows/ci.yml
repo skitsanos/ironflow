@@ -60,7 +60,7 @@ jobs:
           sh -n .githooks/pre-commit
           bash -n .githooks/pre-push scripts/integration_gate.sh
       - name: Lint workflows
-        uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2
+        uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2
 
   audit:
     name: Security audit
