@@ -227,7 +227,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(resolved.url, "https://gateway.example/v1/responses");
-        assert_eq!(resolved.model, "gpt-5-mini");
+        assert_eq!(resolved.model, "gpt-6-luna");
         assert_eq!(
             resolved
                 .headers

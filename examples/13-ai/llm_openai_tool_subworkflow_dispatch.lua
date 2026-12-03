@@ -16,7 +16,8 @@ local flow = Flow.new("llm_openai_tool_subworkflow_dispatch")
 flow:step("ask", nodes.llm({
     provider = "openai",
     mode = "chat",
-    model = "gpt-5-mini",
+    model = "gpt-6-luna",
+    extra = { reasoning_effort = "none" },
     output_key = "llm_tool_request",
     messages = {
         {
@@ -74,7 +75,8 @@ end):depends_on("run_tools")
 flow:step("final", nodes.llm({
     provider = "openai",
     mode = "chat",
-    model = "gpt-5-mini",
+    model = "gpt-6-luna",
+    extra = { reasoning_effort = "none" },
     output_key = "llm_tool_final",
     messages_key = "tool_conversation",
 })):depends_on("build_followup")

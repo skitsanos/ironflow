@@ -4,7 +4,7 @@ This example demonstrates OAuth client-credentials flow followed by a chat compl
 Flow:
 1. Fetch access token from OAuth token endpoint (form-encoded).
 2. Build the chat completion endpoint from `OAUTH_BASE_URL`.
-3. Call OpenAI-compatible chat completion with `gpt-5-mini` (customize to `gpt-5` if desired).
+3. Call OpenAI-compatible chat completion with the gateway model or `gpt-6-luna`.
 4. Extract and log the assistant reply.
 
 Environment variables used:
@@ -13,6 +13,7 @@ Environment variables used:
 - OAUTH_CLIENT_SECRET
 - OAUTH_SCOPE (optional)
 - OAUTH_BASE_URL (example: https://provider.example.com for endpoint at /chat/completions)
+- OAUTH_CHAT_MODEL (optional gateway model ID; defaults to gpt-6-luna)
 ]]
 
 local flow = Flow.new("oauth_chat_completion")
@@ -74,7 +75,7 @@ flow:step("chat_url", nodes.code({
 
 --[[
 Step 4:
-Call chat completions with model `gpt-5-mini`.
+Call chat completions with the selected model.
 ]]
 flow:step("chat", nodes.http_post({
     url = "${ctx.chat_url}",
@@ -83,13 +84,13 @@ flow:step("chat", nodes.http_post({
         token = "${ctx.access_token}"
     },
     body = {
-        model = "gpt-5-mini",
+        model = env("OAUTH_CHAT_MODEL") or "gpt-6-luna",
         messages = {
             { role = "system", content = "You are a concise assistant." },
             { role = "user", content = "Hello" }
         },
-        max_tokens = 64,
-        temperature = 0.2
+        reasoning_effort = "none",
+        max_completion_tokens = 256
     },
     timeout = 30,
     output_key = "chat"

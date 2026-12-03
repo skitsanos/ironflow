@@ -17,7 +17,7 @@ flow:step("ask", nodes.llm({
     mode = "chat",
     base_url = "https://api.groq.com/openai/v1",
     api_key = env("GROQ_API_KEY"),
-    model = "llama-3.1-8b-instant",
+    model = "openai/gpt-oss-20b",
     prompt = "Hello",
     output_key = "llm_groq",
 }))

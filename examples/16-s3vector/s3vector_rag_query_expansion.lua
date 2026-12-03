@@ -157,7 +157,7 @@ flow:step("query_base", nodes.code({
 --[[ Step 11: expand the query with LLM-generated paraphrases ]]
 flow:step("expand_query", nodes.llm({
     provider = "openai",
-    model = "gpt-5-mini",
+    model = "gpt-6-luna",
     mode = "chat",
     prompt = "Rewrite this search query into 3 concise alternative formulations for retrieval. "
            .. "Return strict JSON with one key: expanded_queries (array of exactly 3 short strings). "
@@ -165,6 +165,7 @@ flow:step("expand_query", nodes.llm({
            .. "${ctx.query_text}",
     output_key = "query_expansion",
     extra = {
+        reasoning_effort = "none",
         response_format = {
             type = "json_schema",
             json_schema = {

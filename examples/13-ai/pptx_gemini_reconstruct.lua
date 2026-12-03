@@ -92,12 +92,11 @@ end):depends_on("extract_deck")
 flow:step("reconstruct", nodes.llm({
     provider = "custom",
     mode = "chat",
-    model = "gemini-3.7-flash",
+    model = "gemini-3.8-flash",
     base_url = "https://generativelanguage.googleapis.com/v1beta/openai",
     auth_type = "bearer",
     api_key = env("GEMINI_API_KEY"),
     max_tokens = 16000,
-    temperature = 0.0,
     output_key = "gemini_reconstruction",
     messages = {
         {

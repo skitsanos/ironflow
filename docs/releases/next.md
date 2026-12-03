@@ -6,6 +6,10 @@ publication is verified separately.
 
 ## Upgrade Notes
 
+- **`llm` defaults to GPT-6 Luna** when no model or Azure deployment is
+  selected. Set `model = "gpt-5-mini"` to retain the previous model, or
+  specify a model available on your compatible endpoint. The Lua examples
+  now use newer provider models and show overrides for local deployments.
 - **UTF-8 response headers are strings** (IF-264). In `{output_key}_headers`
   of `http_request` and its wrappers, a value whose bytes are valid UTF-8,
   such as `filename="résumé.pdf"` in `Content-Disposition`, is now a string.

@@ -16,7 +16,7 @@ local flow = Flow.new("llm_openai_tool_web_search")
 flow:step("search", nodes.llm({
     provider = "openai",
     mode = "responses",
-    model = "gpt-4o-mini",
+    model = "gpt-6-luna",
     prompt = "Use web search to find the official Rust language website and reply with one concise sentence including the site URL.",
     output_key = "openai_tool_search",
     extra = {

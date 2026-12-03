@@ -17,7 +17,8 @@ local flow = Flow.new("llm_openai_response_format")
 flow:step("json_object", nodes.llm({
     provider = "openai",
     mode = "chat",
-    model = "gpt-5-mini",
+    model = "gpt-6-luna",
+    extra = { reasoning_effort = "none" },
     prompt = "Return a JSON object with keys `language` and `topic` for this text: 'Rust is fast and safe.'",
     output_key = "openai_json_object",
     response_format = {
@@ -28,10 +29,11 @@ flow:step("json_object", nodes.llm({
 flow:step("json_schema", nodes.llm({
     provider = "openai",
     mode = "chat",
-    model = "gpt-5-mini",
+    model = "gpt-6-luna",
     prompt = "Return a JSON object for a simple task with fields `sentiment` and `confidence`.",
     output_key = "openai_json_schema",
     extra = {
+        reasoning_effort = "none",
         response_format = {
             type = "json_schema",
             json_schema = {

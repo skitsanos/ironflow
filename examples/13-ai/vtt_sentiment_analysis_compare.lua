@@ -1,12 +1,12 @@
 --[[
-This example compares `gpt-5-mini` and `gpt-5` on the same VTT transcript.
+This example compares two models on the same VTT transcript.
 
 Flow:
 1. Extract the versioned synthetic transcript from `examples/fixtures`.
 2. Exchange OAuth client credentials for an access token.
 3. Build `${OAUTH_BASE_URL}/chat/completions`.
-4. Call chat completions with `gpt-5-mini`.
-5. Call chat completions with `gpt-5`.
+4. Call chat completions with the first model.
+5. Call chat completions with the comparison model.
 6. Extract assistant replies and compare with a deterministic rubric:
    - overall sentiment weight
    - per-speaker sentiment weight
@@ -19,6 +19,8 @@ Environment variables required:
 - OAUTH_CLIENT_SECRET
 - OAUTH_SCOPE (optional)
 - OAUTH_BASE_URL (example: https://provider.example.com for endpoint at /chat/completions)
+- OAUTH_CHAT_MODEL (optional gateway model ID; defaults to gpt-6-luna)
+- OAUTH_COMPARE_MODEL (optional gateway model ID; defaults to gpt-6.1-terra)
 ]]
 
 local flow = Flow.new("vtt_sentiment_analysis_compare")
@@ -82,7 +84,7 @@ local sentiment_prompt = [[You are a concise sentiment analyst.
 Return JSON only with: overall_sentiment, confidence, per_speaker.
 `per_speaker` is an array of {speaker, sentiment, rationale}.]]
 
---[[ Step 5: run sentiment analysis with `gpt-5-mini`. ]]
+--[[ Step 5: run sentiment analysis with the first model. ]]
 flow:step("analyze_mini", nodes.http_post({
     url = "${ctx.chat_url}",
     auth = {
@@ -90,7 +92,7 @@ flow:step("analyze_mini", nodes.http_post({
         token = "${ctx.access_token}"
     },
     body = {
-        model = "gpt-5-mini",
+        model = env("OAUTH_CHAT_MODEL") or "gpt-6-luna",
         messages = {
             {
                 role = "system",
@@ -102,14 +104,13 @@ flow:step("analyze_mini", nodes.http_post({
                     .. "${ctx.interview_transcript}"
             }
         },
-        reasoning_effort = "low",
-        temperature = 0.3
+        reasoning_effort = "low"
     },
     timeout = 45,
     output_key = "mini_chat"
 })):depends_on("chat_url")
 
---[[ Step 6: run sentiment analysis with `gpt-5`. ]]
+--[[ Step 6: run sentiment analysis with the comparison model. ]]
 flow:step("analyze_full", nodes.http_post({
     url = "${ctx.chat_url}",
     auth = {
@@ -117,7 +118,7 @@ flow:step("analyze_full", nodes.http_post({
         token = "${ctx.access_token}"
     },
     body = {
-        model = "gpt-5",
+        model = env("OAUTH_COMPARE_MODEL") or "gpt-6.1-terra",
         messages = {
             {
                 role = "system",
@@ -129,8 +130,7 @@ flow:step("analyze_full", nodes.http_post({
                     .. "${ctx.interview_transcript}"
             }
         },
-        reasoning_effort = "low",
-        temperature = 0.3
+        reasoning_effort = "low"
     },
     timeout = 45,
     output_key = "full_chat"
@@ -306,7 +306,9 @@ flow:step("compare", nodes.code({
         local mini_payload = safe_parse_json(mini_reply)
         local full_payload = safe_parse_json(full_reply)
 
-        local better_model, mini_scores, full_scores = pick("gpt-5-mini", mini_payload, "gpt-5", full_payload)
+        local first_model = env("OAUTH_CHAT_MODEL") or "gpt-6-luna"
+        local comparison_model = env("OAUTH_COMPARE_MODEL") or "gpt-6.1-terra"
+        local better_model, mini_scores, full_scores = pick(first_model, mini_payload, comparison_model, full_payload)
 
         return {
             mini_sentiment = mini_reply,
@@ -322,14 +324,15 @@ flow:step("compare", nodes.code({
             mini_per_speaker_count = mini_scores.per_speaker_count,
             full_per_speaker_count = full_scores.per_speaker_count,
             better_by_rubric = better_model,
-            candidate_models = { "gpt-5-mini", "gpt-5" }
+            candidate_models = { first_model, comparison_model }
         }
     end
 })):depends_on("analyze_mini"):depends_on("analyze_full")
 
 --[[ Step 8: log results for manual comparison. ]]
 flow:step("log_compare", nodes.log({
-    message = "gpt-5-mini confidence=${ctx.mini_confidence} score=${ctx.mini_score}, gpt-5 confidence=${ctx.full_confidence} score=${ctx.full_score}, suggested=${ctx.better_by_rubric}"
+    message = "${ctx.candidate_models[0]} confidence=${ctx.mini_confidence} score=${ctx.mini_score}, "
+        .. "${ctx.candidate_models[1]} confidence=${ctx.full_confidence} score=${ctx.full_score}, suggested=${ctx.better_by_rubric}"
 })):depends_on("compare")
 
 flow:step("log_results", nodes.log({

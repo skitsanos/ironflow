@@ -16,7 +16,7 @@ local flow = Flow.new("llm_openai_chat")
 flow:step("ask", nodes.llm({
     provider = "openai",
     mode = "chat",
-    model = "gpt-5-mini",
+    model = "gpt-6-luna",
     prompt = "Hello",
     output_key = "llm_openai"
 }))

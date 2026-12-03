@@ -6,7 +6,7 @@ Flow:
 1. Extract the versioned synthetic transcript from `examples/fixtures`.
 2. Exchange OAuth client credentials for an access token.
 3. Build `${OAUTH_BASE_URL}/chat/completions`.
-4. Send the full transcript to `gpt-5-mini` with a sentiment analysis prompt.
+4. Send the full transcript to the selected model with a sentiment analysis prompt.
 5. Normalize the first assistant reply from supported response shapes.
 6. Log sentiment result.
 
@@ -16,6 +16,7 @@ Environment variables required:
 - OAUTH_CLIENT_SECRET
 - OAUTH_SCOPE (optional)
 - OAUTH_BASE_URL (example: https://provider.example.com for endpoint at /chat/completions)
+- OAUTH_CHAT_MODEL (optional gateway model ID; defaults to gpt-6-luna)
 ]]
 
 local flow = Flow.new("vtt_sentiment_analysis")
@@ -74,7 +75,7 @@ flow:step("chat_url", nodes.code({
     end
 })):depends_on("token")
 
---[[ Step 5: run sentiment analysis with model `gpt-5-mini`. ]]
+--[[ Step 5: run sentiment analysis with the selected model. ]]
 flow:step("analyze_sentiment", nodes.http_post({
     url = "${ctx.chat_url}",
     auth = {
@@ -82,7 +83,7 @@ flow:step("analyze_sentiment", nodes.http_post({
         token = "${ctx.access_token}"
     },
     body = {
-    model = "gpt-5-mini",
+        model = env("OAUTH_CHAT_MODEL") or "gpt-6-luna",
         messages = {
             {
                 role = "system",
@@ -96,8 +97,7 @@ Return JSON only with: overall_sentiment, confidence, per_speaker.
                     .. "${ctx.interview_transcript}"
             }
         },
-        reasoning_effort = "low",
-        temperature = 0.3
+        reasoning_effort = "low"
     },
     timeout = 45,
     output_key = "chat"

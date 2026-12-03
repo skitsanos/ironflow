@@ -75,8 +75,9 @@ pub(crate) struct LlmBodyInput<'a> {
 }
 
 pub(crate) fn build_body(input: &LlmBodyInput<'_>) -> Result<Value> {
+    let model = input.model.to_ascii_lowercase();
     let mut body = Map::from_iter([("model".to_string(), json!(input.model))]);
-    insert_sampling_and_limits(&mut body, input);
+    insert_sampling_and_limits(&mut body, input, &model);
 
     match input.mode {
         LlmMode::Chat => {
@@ -100,17 +101,48 @@ pub(crate) fn build_body(input: &LlmBodyInput<'_>) -> Result<Value> {
     // `extra` is merged last, so a field given there replaces the one built above.
     merge_extra_fields(&mut body, input.config, input.ctx);
 
+    if matches!(input.mode, LlmMode::Chat)
+        && (model == "gpt-6-luna" || model.starts_with("gpt-6-luna-"))
+        && chat_uses_tools(&body)
+    {
+        body.entry("reasoning_effort").or_insert(json!("none"));
+    }
+
     Ok(Value::Object(body))
 }
 
-fn insert_sampling_and_limits(body: &mut Map<String, Value>, input: &LlmBodyInput<'_>) {
-    if model_supports_temperature(input.model)
+fn chat_uses_tools(body: &Map<String, Value>) -> bool {
+    fn nonempty_array(value: Option<&Value>) -> bool {
+        value
+            .and_then(Value::as_array)
+            .is_some_and(|items| !items.is_empty())
+    }
+
+    nonempty_array(body.get("tools"))
+        || body
+            .get("messages")
+            .and_then(Value::as_array)
+            .is_some_and(|messages| {
+                messages.iter().any(|message| {
+                    message.get("role").and_then(Value::as_str) == Some("tool")
+                        || nonempty_array(message.get("tool_calls"))
+                })
+            })
+}
+
+fn insert_sampling_and_limits(
+    body: &mut Map<String, Value>,
+    input: &LlmBodyInput<'_>,
+    model: &str,
+) {
+    if model_supports_temperature(model, input)
         && let Some(temperature) = config_f64(input.config, "temperature", input.ctx)
     {
         body.insert("temperature".to_string(), Value::from(temperature));
     }
     if let Some(max_tokens) = config_u64(input.config, "max_tokens", input.ctx) {
         let key = match input.mode {
+            LlmMode::Chat if model.starts_with("gpt-6") => "max_completion_tokens",
             LlmMode::Chat => "max_tokens",
             LlmMode::Responses => "max_output_tokens",
         };
@@ -194,8 +226,19 @@ fn merge_extra_fields(body: &mut Map<String, Value>, config: &Value, ctx: &Conte
     }
 }
 
-fn model_supports_temperature(model: &str) -> bool {
-    let model = model.to_ascii_lowercase();
+fn model_supports_temperature(model: &str, input: &LlmBodyInput<'_>) -> bool {
+    if model.starts_with("gpt-6") {
+        let effort = input
+            .config
+            .get("extra")
+            .and_then(|extra| match input.mode {
+                LlmMode::Chat => extra.get("reasoning_effort"),
+                LlmMode::Responses => extra.pointer("/reasoning/effort"),
+            });
+        return effort
+            .and_then(Value::as_str)
+            .is_some_and(|value| interpolate_ctx(value, input.ctx) == "none");
+    }
     !["o1", "o3", "gpt-5"]
         .iter()
         .any(|prefix| model.starts_with(prefix))

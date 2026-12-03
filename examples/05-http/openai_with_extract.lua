@@ -8,13 +8,14 @@ flow:step("chat", nodes.http_post({
     auth = { type = "bearer", token = env("OPENAI_API_KEY") },
     headers = { ["Content-Type"] = "application/json" },
     body = {
-        model = "gpt-4o-mini",
+        model = "gpt-6-luna",
         messages = {
             { role = "system", content = "You are a helpful assistant. Reply concisely." },
             { role = "user", content = "${ctx.prompt}" }
         },
         temperature = 0.7,
-        max_tokens = 256
+        reasoning_effort = "none",
+        max_completion_tokens = 256
     },
     timeout = 30,
     output_key = "ai"
