@@ -2,6 +2,6 @@
   "comment": "Versions of the archive readers whose end-record selection and metadata allocation were re-read against src/util/zip_preflight. Change a version only after doing the checklist in docs/SECURITY.md (Archive reader updates) and recording the result in the issue registry.",
   "readers": {
     "zip": { "version": "9.9.0", "reviewed": "2026-12-03", "record": "docs/issues/IF-218.md" },
-    "calamine": { "version": "0.38.0", "reviewed": "2026-11-15", "record": "docs/issues/IF-218.md" }
+    "calamine": { "version": "0.39.0", "reviewed": "2026-12-03", "record": "docs/issues/IF-218.md" }
   }
 }
