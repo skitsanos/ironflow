@@ -580,8 +580,8 @@ Renovate adds a note to the update pull request. Before changing that file:
    conclusion in the issue registry, then update the version, date and record
    in `scripts/reviewed_archive_readers.json`.
 
-GitHub Actions in every workflow are pinned to commit SHAs with the version
-noted in a comment; Renovate's `helpers:pinGitHubActionDigests` preset keeps
-the digests current. The only exception is `dtolnay/rust-toolchain`, whose tag
-is the Rust version that `rust-toolchain.toml` and the Docker builder image
-must match, so the toolchain update group pins it by version instead.
+GitHub Actions are pinned to commit SHAs with their source version or branch
+noted in a comment. Renovate's `helpers:pinGitHubActionDigests` preset keeps
+the digests current. The pinned Rust setup action takes an explicit
+`toolchain` input, updated in the same group as `rust-toolchain.toml` and the
+Docker builder image. CI does not depend on an action tag for each Rust patch.

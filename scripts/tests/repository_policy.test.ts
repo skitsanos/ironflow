@@ -278,11 +278,10 @@ describe("repository integration policy", () => {
       const source = await read(file);
       for (const [, reference] of source.matchAll(/uses:\s*([^\s#]+)/g)) {
         if (reference.startsWith("./")) continue;
-        if (reference.startsWith("dtolnay/rust-toolchain@")) continue;
         expect(reference, `${file}: ${reference}`).toMatch(/^[^@]+@[0-9a-f]{40}$/);
       }
       for (const line of source.split("\n").filter((line) => /uses:\s*[^.][^\s]*@[0-9a-f]{40}/.test(line))) {
-        expect(line, line).toMatch(/# v?\d/);
+        expect(line, line).toMatch(line.includes("dtolnay/rust-toolchain@") ? /# master$/ : /# v?\d/);
       }
     }
     const ci = Bun.YAML.parse(await read(".github/workflows/ci.yml")) as { permissions?: Record<string, string> };
@@ -292,7 +291,7 @@ describe("repository integration policy", () => {
       packageRules: Array<{ matchPackageNames?: string[]; pinDigests?: boolean }>;
     };
     expect(renovate.extends).toContain("helpers:pinGitHubActionDigests");
-    expect(renovate.packageRules.some((rule) => rule.matchPackageNames?.includes("dtolnay/rust-toolchain") && rule.pinDigests === false)).toBeTrue();
+    expect(renovate.packageRules.some((rule) => rule.matchPackageNames?.includes("dtolnay/rust-toolchain") && rule.pinDigests === false)).toBeFalse();
   });
 
   test("only guarded tag releases publish, with write access scoped to the publishing jobs", async () => {
@@ -397,12 +396,24 @@ describe("repository integration policy", () => {
     const ci = await read(".github/workflows/ci.yml");
     const release = await read(".github/workflows/release.yml");
     const dockerfile = await read("Dockerfile");
+    const renovate = JSON.parse(await read("renovate.json")) as {
+      customManagers: { datasourceTemplate: string; matchStrings: string[] }[];
+    };
+    const toolchainMatchers = renovate.customManagers
+      .filter((manager) => manager.datasourceTemplate === "rust-version")
+      .flatMap((manager) => manager.matchStrings.map((pattern) => new RegExp(pattern, "g")));
 
     expect(version).toMatch(/^\d+\.\d+\.\d+$/);
     for (const source of [ci, release]) {
-      const pins = source.match(/dtolnay\/rust-toolchain@\d+\.\d+\.\d+/g) ?? [];
-      expect(pins.length).toBeGreaterThan(0);
-      expect(new Set(pins)).toEqual(new Set([`dtolnay/rust-toolchain@${version}`]));
+      const { jobs } = Bun.YAML.parse(source) as {
+        jobs: Record<string, { steps?: { uses?: string; with?: { toolchain?: string } }[] }>;
+      };
+      const installers = Object.values(jobs).flatMap((job) => job.steps ?? [])
+        .filter((step) => step.uses?.startsWith("dtolnay/rust-toolchain@"));
+      expect(installers.length).toBeGreaterThan(0);
+      expect(new Set(installers.map((step) => step.with?.toolchain))).toEqual(new Set([version]));
+      const matches = toolchainMatchers.flatMap((pattern) => [...source.matchAll(pattern)]);
+      expect(matches.map((match) => match.groups?.currentValue)).toEqual(installers.map(() => version));
     }
     expect(dockerfile).toContain(`FROM rust:${version}-slim-bookworm@sha256:`);
   });
