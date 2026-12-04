@@ -427,12 +427,13 @@ async fn the_spawned_tick_loop_fires_a_due_schedule() {
         "the tick loop did not fire a due schedule"
     );
 
-    // Settle, then confirm the count is stable: one instant was due, so one
-    // run fired and nothing followed it. Snapshotting the moment the first run
-    // appears would pass even if more were still landing.
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-    let runs = store.list_runs(None).await.unwrap();
+    // Count only after the tick loop has stopped. The loop sees shutdown only
+    // between ticks, so `shutdown` returns after the evaluation that fired the
+    // first run has finished, and an evaluation returns only once every run it
+    // starts exists. A duplicate from that evaluation is therefore always
+    // counted, however slow the host; the next tick is 30 s away (IF-276).
     handle.shutdown().await.unwrap();
+    let runs = store.list_runs(None).await.unwrap();
 
     assert_eq!(
         runs.len(),

@@ -6,7 +6,7 @@ priority, area, and title. The registry is generated with
 `bun run scripts/issues_registry.ts generate` and verified with
 `bun run scripts/issues_registry.ts check`.
 
-- Total findings: 275
+- Total findings: 276
 - Active findings: 1
 
 ## Working agreement
@@ -303,3 +303,4 @@ priority, area, and title. The registry is generated with
 | [IF-273](./IF-273.md) | P3 | Resolved | Tests/Lua | Lua pattern-budget test races the 10-second time budget on slow macOS runners |
 | [IF-274](./IF-274.md) | P3 | Resolved | Tests/Engine | Retry-deadline test counts attempts against the wall clock and fails on slow macOS runners |
 | [IF-275](./IF-275.md) | P3 | Resolved | Tests/Timing | Step-timeout and CMap-scan tests bound real work with fixed wall-clock limits |
+| [IF-276](./IF-276.md) | P3 | Resolved | Tests/Timing | Two "nothing else happened" checks wait a fixed time and prove nothing on a slow host |
