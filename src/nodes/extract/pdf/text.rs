@@ -147,7 +147,7 @@ fn collect(
             }
             Object::Integer(_) | Object::Real(_) => {
                 let adjustment = match operand {
-                    Object::Real(value) => f64::from(*value),
+                    Object::Real(value) => *value,
                     operand => operand.as_i64().unwrap_or_default() as f64,
                 };
                 if adjustment.is_finite() {

@@ -6,7 +6,7 @@ priority, area, and title. The registry is generated with
 `bun run scripts/issues_registry.ts generate` and verified with
 `bun run scripts/issues_registry.ts check`.
 
-- Total findings: 268
+- Total findings: 269
 - Active findings: 1
 
 ## Working agreement
@@ -296,3 +296,4 @@ priority, area, and title. The registry is generated with
 | [IF-266](./IF-266.md) | P3 | Resolved | Test reliability | Flow-load admission test gives the detached parse a fixed 2 s restore window |
 | [IF-267](./IF-267.md) | P2 | Resolved | Storage/SQL | SQLite stores used the rollback journal, so open readers blocked and failed writers |
 | [IF-268](./IF-268.md) | P2 | Open | Validation workflow | Agents cannot learn which context keys a node writes or when they become readable |
+| [IF-269](./IF-269.md) | P2 | Resolved | Storage/TLS | Rustls 0.23.48 deprecates the ring provider that storage TLS installs |

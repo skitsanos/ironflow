@@ -105,7 +105,7 @@ impl Widths {
 fn number(object: &Object) -> Option<f32> {
     let value = match object {
         Object::Integer(value) => *value as f32,
-        Object::Real(value) => *value,
+        Object::Real(value) => *value as f32,
         _ => return None,
     };
     value.is_finite().then_some(value)
