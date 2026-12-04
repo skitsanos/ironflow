@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { executable, options, reclaim, runBatch, selections, type Metadata } from "../test_rust_targets";
+import { BatchFailure, executable, invocations, options, reclaim, runBatch, runPlan, selections, type Invocation, type Metadata } from "../test_rust_targets";
 
 test("the target plan retains lib, bin, integration, example and benchmark coverage", () => {
   const targets = ["lib", "bin", "test", "example", "bench"].map(kind => ({name: kind, kind: [kind]}));
@@ -78,9 +78,33 @@ for (const status of [0, 23]) {
       await writeFile(program, `${events.map(e => `console.log(${JSON.stringify(JSON.stringify(e))});`).join("\n")}\nconsole.log("fake libtest output");process.exit(${status});\n`);
       const metadata:Metadata = {workspace_root:root,target_directory:target,packages:[]};
       const result = runBatch(metadata, "ironflow", [process.execPath,program]);
-      if (status) await expect(result).rejects.toThrow("exit 23"); else await result;
+      if (status) await expect(result).rejects.toBeInstanceOf(BatchFailure); else await result;
       expect(await Bun.file(testFile).exists()).toBeFalse();
       for (const file of [cli,library,forged]) expect(await Bun.file(file).text()).toBe("preserve");
     } finally { await rm(root, {recursive:true,force:true}); }
   });
 }
+
+test("a failing parallel batch still runs the single-threaded binaries and fails at the end", async () => {
+  const plan = invocations([["--lib"], ["--test", "nodes"], ["--test", "serial"]], []);
+  const ran: string[] = [];
+  const run = async (invocation: Invocation) => {
+    ran.push(invocation.selection.join(" "));
+    if (invocation.selection.includes("--lib")) throw new BatchFailure("Cargo test batch failed (exit 101)");
+  };
+  await expect(runPlan(plan, run)).rejects.toThrow("1 of 2 Cargo test invocation(s) failed");
+  expect(ran).toEqual(["--lib --test nodes", "--test serial"]);
+  expect(plan[1].harness).toEqual(["--test-threads=1"]);
+  await runPlan(plan, async () => {});
+});
+
+test("an interrupt or runner error stops the plan at once", async () => {
+  const plan = invocations([["--lib"], ["--test", "serial"]], []);
+  const ran: string[] = [];
+  const stop = runPlan(plan, async invocation => {
+    ran.push(invocation.selection.join(" "));
+    throw new Error("Cargo test batch interrupted (exit 130)");
+  });
+  await expect(stop).rejects.toThrow("interrupted");
+  expect(ran).toEqual(["--lib"]);
+});

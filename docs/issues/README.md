@@ -6,8 +6,8 @@ priority, area, and title. The registry is generated with
 `bun run scripts/issues_registry.ts generate` and verified with
 `bun run scripts/issues_registry.ts check`.
 
-- Total findings: 271
-- Active findings: 1
+- Total findings: 273
+- Active findings: 2
 
 ## Working agreement
 
@@ -299,3 +299,5 @@ priority, area, and title. The registry is generated with
 | [IF-269](./IF-269.md) | P2 | Resolved | Storage/TLS | Rustls 0.23.48 deprecates the ring provider that storage TLS installs |
 | [IF-270](./IF-270.md) | P2 | Resolved | Nodes/Extract | lopdf 0.48 maps PDF text through ToUnicode first and reads Identity-H codes as two bytes |
 | [IF-271](./IF-271.md) | P3 | Resolved | Tests/Scheduler | Flow-load admission helper samples refusal once and fails on a saturated host |
+| [IF-272](./IF-272.md) | P2 | Resolved | Tooling/Tests | A failing parallel test batch skips the single-threaded `serial` binary |
+| [IF-273](./IF-273.md) | P3 | Open | Tests/Lua | Lua pattern-budget test races the 10-second time budget on slow macOS runners |
