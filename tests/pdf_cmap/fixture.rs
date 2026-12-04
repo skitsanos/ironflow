@@ -61,7 +61,23 @@ pub fn show(font: usize, codes: Vec<u8>) -> Vec<Operation> {
     ]
 }
 
+/// `Identity-H` for two-byte codespaces. Identity codes are exactly two bytes
+/// (ISO 32000-1, 9.7.5.2; enforced by lopdf 0.48), so wider fixtures name a
+/// non-Identity CMap and keep the codespace their ToUnicode declares.
+fn encoding_name(cmap: &str) -> &'static str {
+    let low = cmap
+        .split_once("begincodespacerange\n<")
+        .and_then(|(_, rest)| rest.split_once('>'))
+        .map_or("", |(low, _)| low);
+    if low.len() == 4 {
+        "Identity-H"
+    } else {
+        "IronFlow-Wide-H"
+    }
+}
+
 fn type0_font(doc: &mut Document, cmap: &str) -> ObjectId {
+    let encoding = encoding_name(cmap);
     let mut to_unicode = Stream::new(dictionary! {}, cmap.as_bytes().to_vec());
     to_unicode.compress().unwrap();
     let to_unicode = doc.add_object(to_unicode);
@@ -75,7 +91,7 @@ fn type0_font(doc: &mut Document, cmap: &str) -> ObjectId {
     });
     doc.add_object(dictionary! {
         "Type" => "Font", "Subtype" => "Type0", "BaseFont" => "IronFlowCID",
-        "Encoding" => "Identity-H", "DescendantFonts" => vec![descendant.into()],
+        "Encoding" => encoding, "DescendantFonts" => vec![descendant.into()],
         "ToUnicode" => to_unicode
     })
 }
