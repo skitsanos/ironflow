@@ -76,6 +76,8 @@ mod test_image_limits_defaults;
 mod test_llm_artifact_messages;
 #[path = "../test_lua_limits.rs"]
 mod test_lua_limits;
+#[path = "../test_lua_pattern_budget.rs"]
+mod test_lua_pattern_budget;
 #[path = "../test_lua_preemption.rs"]
 mod test_lua_preemption;
 #[path = "../test_pdf_actual_text_limits.rs"]

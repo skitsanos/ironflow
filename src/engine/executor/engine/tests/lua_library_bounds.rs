@@ -1,21 +1,20 @@
 //! IF-213: a Lua pattern that backtracks without bound used to hold its
 //! step, its run and their admission for as long as the C matcher ran. It
-//! now fails fast with the step-budget error, and a step timeout or a run
-//! cancellation interrupts it inside the call.
+//! now fails fast with the step-budget error (`tests/test_lua_pattern_budget.rs`,
+//! which pins the budgets through the environment; IF-273), and a step
+//! timeout or a run cancellation interrupts it inside the call.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use super::*;
-use crate::engine::types::{RunStatus, TaskStatus};
+use crate::engine::types::RunStatus;
 use crate::lua::runtime::LuaRuntime;
 use serde_json::json;
 
 /// Never matches, and backtracks in time quartic in the subject length:
 /// minutes in the reference matcher.
 const PATHOLOGICAL: &str = r#"local found = string.find(string.rep("a", 1500), "^.-.-.-.-b")"#;
-const BUDGET_ERROR: &str = "Lua pattern matching exceeded step budget of 50000000 \
-                            (IRONFLOW_LUA_MAX_PATTERN_STEPS)";
 /// Generous for a debug build; the reference matcher needs minutes.
 const FAIL_FAST: Duration = Duration::from_secs(60);
 
@@ -131,26 +130,6 @@ fn pathological_calls() -> Vec<(&'static str, String)> {
             r#"nodes.subworkflow({ flow = "loading_child.lua" })"#.to_string(),
         ),
     ]
-}
-
-#[tokio::test]
-async fn a_pathological_pattern_fails_its_step_with_the_budget_error() {
-    let fixture = Fixture::new();
-    for (case, call) in pathological_calls() {
-        fixture.handler_started.store(false, Ordering::SeqCst);
-        let flow = fixture.flow(&call, r#":on_error("handler")"#);
-        let run_id = tokio::time::timeout(FAIL_FAST, fixture.engine.execute(&flow, fixture.ctx()))
-            .await
-            .unwrap_or_else(|_| panic!("{case}: the pattern held its step"))
-            .unwrap();
-
-        let info = fixture.store.get_run_info(&run_id).await.unwrap();
-        assert_eq!(info.status, RunStatus::Success, "{case}");
-        assert_eq!(info.tasks["call"].status, TaskStatus::Failed, "{case}");
-        let error = info.tasks["call"].error.as_deref().unwrap_or_default();
-        assert!(error.contains(BUDGET_ERROR), "{case}: {error}");
-        assert!(fixture.handler_started.load(Ordering::SeqCst), "{case}");
-    }
 }
 
 #[tokio::test]
