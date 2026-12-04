@@ -159,7 +159,9 @@ impl Node for SlowFailureNode {
     }
 }
 
-#[tokio::test]
+/// Paused time: the deadline and the node's sleeps share tokio's clock, so
+/// the attempt count does not depend on how fast the host runs (IF-274).
+#[tokio::test(start_paused = true)]
 async fn retries_receive_only_the_remaining_timeout_budget() {
     let attempts = Arc::new(AtomicUsize::new(0));
     let (engine, store, _) = engine(Arc::new(SlowFailureNode {
@@ -170,12 +172,13 @@ async fn retries_receive_only_the_remaining_timeout_budget() {
         steps: vec![step(0.2, 4, 0.0)],
     };
 
-    let started = Instant::now();
+    let started = tokio::time::Instant::now();
     let run_id = engine.execute(&flow, Context::new()).await.unwrap();
     let elapsed = started.elapsed();
     let info = store.get_run_info(&run_id).await.unwrap();
 
-    assert!(elapsed < Duration::from_millis(600), "elapsed: {elapsed:?}");
+    // Attempts start at 0, 80 and 160 ms; the third is cut off at 200 ms.
+    assert_eq!(elapsed, Duration::from_millis(200), "elapsed: {elapsed:?}");
     assert_eq!(attempts.load(Ordering::SeqCst), 3);
     assert_eq!(info.tasks["work"].attempt, 3);
     assert_eq!(info.tasks["work"].status, TaskStatus::Failed);
