@@ -6,7 +6,7 @@ mod fixture;
 #[path = "pdf_cmap/measured.rs"]
 mod measured;
 
-use fixture::{document, extract, long_target, range, range_pdf, show};
+use fixture::{document, extract, long_codes, long_target, range, range_pdf, show};
 
 const CMAP_LIMIT: &str = "IRONFLOW_MAX_PDF_EXTRACT_CMAP_ENTRIES";
 const OUTPUT_LIMIT: &str = "IRONFLOW_MAX_EXTRACT_OUTPUT_BYTES";
@@ -107,7 +107,7 @@ async fn distinct_fonts_share_one_budget_for_the_call() {
 
 #[tokio::test]
 async fn a_long_destination_still_decodes_exactly_within_the_budget() {
-    let mut doc = document(&[long_target(256)], vec![show(1, vec![1; 1000])]);
+    let mut doc = document(&[long_target(256)], vec![show(1, long_codes(1000))]);
     let text = extract(&mut doc).await.unwrap();
     assert_eq!(text.len(), 256_001);
     assert!(text.trim_end().bytes().all(|byte| byte == b'A'));
@@ -115,8 +115,8 @@ async fn a_long_destination_still_decodes_exactly_within_the_budget() {
 
 #[tokio::test]
 async fn a_long_glyph_string_is_rejected_before_it_is_decoded() {
-    // 256 KiB of a code that maps to 256 units would decode to 64 MiB.
-    let mut doc = document(&[long_target(256)], vec![show(1, vec![1; 256 * 1024])]);
+    // 256 Ki codes that each map to 256 units would decode to 64 MiB.
+    let mut doc = document(&[long_target(256)], vec![show(1, long_codes(256 * 1024))]);
     let error = extract(&mut doc).await.unwrap_err().to_string();
     assert!(error.contains(OUTPUT_LIMIT), "{error}");
     assert!(error.contains("page 1"), "{error}");
@@ -135,7 +135,7 @@ fn a_long_glyph_string_fails_with_bounded_memory_in_the_cli() {
     assert!(baseline.success, "{}", baseline.output);
 
     let temp = tempfile::tempdir().unwrap();
-    let mut doc = document(&[long_target(256)], vec![show(1, vec![1; 256 * 1024])]);
+    let mut doc = document(&[long_target(256)], vec![show(1, long_codes(256 * 1024))]);
     let run = measured::run_measured(&fixture::save(&mut doc, temp.path()), limit);
     assert!(!run.killed && !run.success, "{}", run.output);
     assert!(run.output.contains(OUTPUT_LIMIT), "{}", run.output);

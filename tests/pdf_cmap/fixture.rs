@@ -31,13 +31,23 @@ pub fn range(low: &str, high: &str) -> String {
     )
 }
 
-/// A one-byte font whose code `01` maps to `units` copies of `A`.
+/// A font whose two-byte code `0001` maps to `units` copies of `A`. Identity-H
+/// codes are two bytes (ISO 32000-1, 9.7.5.2), which lopdf enforces since 0.48.
 #[allow(dead_code)] // The serial binary only needs the range fixtures.
 pub fn long_target(units: usize) -> String {
     to_unicode(
-        "<00> <FF>",
-        &format!("1 beginbfchar\n<01> <{}>\nendbfchar", "0041".repeat(units)),
+        "<0000> <FFFF>",
+        &format!(
+            "1 beginbfchar\n<0001> <{}>\nendbfchar",
+            "0041".repeat(units)
+        ),
     )
+}
+
+/// `count` repetitions of the code that `long_target` maps.
+#[allow(dead_code)] // The serial binary only needs the range fixtures.
+pub fn long_codes(count: usize) -> Vec<u8> {
+    [0, 1].repeat(count)
 }
 
 /// Select font `F<font>` and show one hexadecimal glyph string.
