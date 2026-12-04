@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::future::pending;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{Result, bail};
 use async_trait::async_trait;
@@ -62,7 +62,9 @@ impl Node for AlwaysFailNode {
     }
 }
 
-#[tokio::test]
+/// Paused time: the deadline, the backoff and the elapsed check share tokio's
+/// clock, so a loaded host cannot move the result (IF-275).
+#[tokio::test(start_paused = true)]
 async fn total_deadline_includes_retry_backoff() {
     let attempts = Arc::new(AtomicUsize::new(0));
     let (engine, store, events) = engine(Arc::new(AlwaysFailNode {
@@ -73,12 +75,13 @@ async fn total_deadline_includes_retry_backoff() {
         steps: vec![step(0.05, 3, 0.2)],
     };
 
-    let started = Instant::now();
+    let started = tokio::time::Instant::now();
     let run_id = engine.execute(&flow, Context::new()).await.unwrap();
     let elapsed = started.elapsed();
     let info = store.get_run_info(&run_id).await.unwrap();
 
-    assert!(elapsed < Duration::from_millis(500), "elapsed: {elapsed:?}");
+    // The 0.2 s backoff is cut off by the 0.05 s total deadline.
+    assert_eq!(elapsed, Duration::from_millis(50), "elapsed: {elapsed:?}");
     assert_eq!(attempts.load(Ordering::SeqCst), 1);
     assert_eq!(info.status, RunStatus::Failed);
     assert_eq!(info.tasks["work"].attempt, 1);
@@ -213,7 +216,9 @@ impl Node for FailOnceNode {
     }
 }
 
-#[tokio::test]
+/// Paused time: a stalled host cannot spend the 0.5 s budget between the
+/// two attempts (IF-275).
+#[tokio::test(start_paused = true)]
 async fn retry_can_succeed_within_the_total_budget() {
     let attempts = Arc::new(AtomicUsize::new(0));
     let (engine, store, events) = engine(Arc::new(FailOnceNode {
@@ -224,9 +229,12 @@ async fn retry_can_succeed_within_the_total_budget() {
         steps: vec![step(0.5, 2, 0.01)],
     };
 
+    let started = tokio::time::Instant::now();
     let run_id = engine.execute(&flow, Context::new()).await.unwrap();
     let info = store.get_run_info(&run_id).await.unwrap();
 
+    // Only the 10 ms backoff passes on the test clock.
+    assert_eq!(started.elapsed(), Duration::from_millis(10));
     assert_eq!(attempts.load(Ordering::SeqCst), 2);
     assert_eq!(info.status, RunStatus::Success);
     assert_eq!(info.tasks["work"].attempt, 2);

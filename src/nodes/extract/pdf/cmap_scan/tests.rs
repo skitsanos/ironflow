@@ -215,30 +215,51 @@ fn a_range_destination_that_hides_its_extent_is_over_budget() {
     }
 }
 
-#[test]
-fn hostile_filler_is_scanned_in_linear_time_and_stays_cancellable() {
-    // Shapes that restart a lookahead at every `<`: an unclosed destination,
-    // an unclosed array, a comment inside a destination, and long blank runs.
-    let fillers = [
-        "<00 <00> <01> [".repeat(400_000),
-        "<00> <01> [<0041> ".repeat(400_000),
-        "<00 % <00> <01> [<00 %".repeat(300_000),
+/// Shapes that restart a lookahead at every `<`: an unclosed destination, an
+/// unclosed array, a comment inside a destination, and long blank runs, with
+/// every repeat count divided by `divisor`.
+fn hostile_fillers(divisor: usize) -> [String; 5] {
+    [
+        "<00 <00> <01> [".repeat(400_000 / divisor),
+        "<00> <01> [<0041> ".repeat(400_000 / divisor),
+        "<00 % <00> <01> [<00 %".repeat(300_000 / divisor),
         format!(
             "{}{}",
-            "<00> <01> <00".repeat(100_000),
-            " ".repeat(4_000_000)
+            "<00> <01> <00".repeat(100_000 / divisor),
+            " ".repeat(4_000_000 / divisor)
         ),
-        format!("<00> <01> <{}", "0".repeat(6_000_000)),
-    ];
-    for filler in &fillers {
-        let text = format!("1 beginbfrange\n{filler}");
-        let started = std::time::Instant::now();
-        cost(&text);
+        format!("<00> <01> <{}", "0".repeat(6_000_000 / divisor)),
+    ]
+}
+
+/// The fastest of three scans, so one scheduling stall does not count.
+fn scan_time(filler: &str) -> std::time::Duration {
+    let text = format!("1 beginbfrange\n{filler}");
+    (0..3)
+        .map(|_| {
+            let started = std::time::Instant::now();
+            cost(&text);
+            started.elapsed()
+        })
+        .min()
+        .unwrap()
+}
+
+#[test]
+fn hostile_filler_is_scanned_in_linear_time_and_stays_cancellable() {
+    // Linearity is measured against the same shape at a sixteenth of the size,
+    // so the bound moves with the host (IF-275): linear time scales by about
+    // 16, quadratic by 256. The floor only admits runs too short to measure.
+    const SCALE: usize = 16;
+    const FLOOR: std::time::Duration = std::time::Duration::from_millis(250);
+    let fillers = hostile_fillers(1);
+    for (full, small) in fillers.iter().zip(hostile_fillers(SCALE)) {
+        let (full_time, small_time) = (scan_time(full), scan_time(&small));
+        let bound = (small_time * (SCALE as u32 * 4)).max(FLOOR);
         assert!(
-            started.elapsed() < std::time::Duration::from_secs(5),
-            "{:?} for {:?}...",
-            started.elapsed(),
-            &filler[..32]
+            full_time <= bound,
+            "{full_time:?} at full size against {small_time:?} at 1/{SCALE} for {:?}...",
+            &full[..32]
         );
     }
 
