@@ -66,7 +66,7 @@ services:
   # stack used are no longer published (IF-220). A top-level directory is a
   # bucket, so the bucket is created before the gateway starts.
   object-store:
-    image: versity/versitygw:v1.11.0
+    image: versity/versitygw:v1.12.0
     entrypoint:
       - /bin/sh
       - -c
