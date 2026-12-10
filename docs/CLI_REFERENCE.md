@@ -724,9 +724,10 @@ commit survives a power loss as before.
 
 ### Encrypted shared stores
 
-Source builds with `--features postgres` enable SQLx Rustls/ring TLS; builds
+Source builds with `--features postgres` enable SQLx Rustls TLS; builds
 with `--features redis` enable Tokio-Rustls and native certificate roots. The
-`ironflow` binary installs the ring provider once at startup, before the Tokio
+`ironflow` binary installs the Rustls AWS-LC provider (which offers the hybrid
+post-quantum `X25519MLKEM768` key exchange) once at startup, before the Tokio
 runtime is built, so every TLS client in the process (shared stores and the
 `db_query`/`db_exec` nodes alike) sees the same provider. The library also
 installs it, idempotently, when a store or SQL node builds its first TLS

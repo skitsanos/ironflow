@@ -59,6 +59,30 @@ async fn wait_until_running(base: &str) {
     }
 }
 
+/// Long enough for a slow host to answer, and still below the hold, so a
+/// connection that waited for the drain to end fails instead of passing.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(HOLD_SECONDS / 2);
+
+/// Poll readiness on fresh connections until the server reports draining.
+async fn wait_until_draining(base: &str) -> Value {
+    let deadline = Instant::now() + PROBE_TIMEOUT;
+    loop {
+        let ready = fresh_client(PROBE_TIMEOUT)
+            .get(format!("{base}/health/ready"))
+            .send()
+            .await
+            .expect("a fresh connection must be answered during the drain");
+        if ready.status() == reqwest::StatusCode::SERVICE_UNAVAILABLE {
+            return ready.json().await.unwrap();
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the server never reported draining"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
 #[tokio::test]
 async fn fresh_connections_are_answered_while_an_accepted_run_drains() {
     let directory = tempfile::tempdir().unwrap();
@@ -115,26 +139,16 @@ async fn fresh_connections_are_answered_while_an_accepted_run_drains() {
     let pid = i32::try_from(server.id().unwrap()).unwrap();
     assert_eq!(unsafe { libc::kill(pid, libc::SIGTERM) }, 0);
     let signalled = Instant::now();
-    tokio::time::sleep(Duration::from_millis(500)).await;
 
-    // Readiness on a connection opened after the signal: answered at once.
-    let probe = Instant::now();
-    let ready = fresh_client(Duration::from_secs(2))
-        .get(format!("{base}/health/ready"))
-        .send()
-        .await
-        .expect("a fresh connection must be answered during the drain");
-    assert!(
-        probe.elapsed() < Duration::from_secs(1),
-        "{:?}",
-        probe.elapsed()
-    );
-    assert_eq!(ready.status(), reqwest::StatusCode::SERVICE_UNAVAILABLE);
-    let body: Value = ready.json().await.unwrap();
+    // Readiness on connections opened after the signal, until the drain is
+    // visible. "Answered during the drain" is proved below by the accepted run
+    // still holding, not by a latency bound, so a slow host cannot fail it
+    // (IF-277).
+    let body = wait_until_draining(&base).await;
     assert_eq!(body["status"], "draining");
 
     // New work on a fresh connection is refused with the retry signal.
-    let refused = fresh_client(Duration::from_secs(2))
+    let refused = fresh_client(PROBE_TIMEOUT)
         .post(format!("{base}/flows/run"))
         .json(&json!({"file": "hold.lua"}))
         .send()
@@ -143,7 +157,7 @@ async fn fresh_connections_are_answered_while_an_accepted_run_drains() {
     assert_eq!(refused.status(), reqwest::StatusCode::SERVICE_UNAVAILABLE);
 
     // Validation evaluates a Lua chunk, so it is new work as well (IF-220 b).
-    let validation = fresh_client(Duration::from_secs(2))
+    let validation = fresh_client(PROBE_TIMEOUT)
         .post(format!("{base}/flows/validate"))
         .json(&json!({"file": "hold.lua"}))
         .send()
@@ -155,6 +169,14 @@ async fn fresh_connections_are_answered_while_an_accepted_run_drains() {
     );
     let body: Value = validation.json().await.unwrap();
     assert!(body.to_string().contains("draining"), "{body}");
+
+    // Every probe above was answered while the accepted run still held. A
+    // server that served fresh connections only after draining would have
+    // finished the run first.
+    assert!(
+        !accepted.is_finished(),
+        "fresh connections were answered only after the accepted run ended"
+    );
 
     // The accepted run still drains to completion inside the grace.
     let run = accepted.await.unwrap();

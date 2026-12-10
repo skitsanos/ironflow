@@ -91,9 +91,20 @@ pub async fn hold_both_load_permits(router: &Router, hold_ms: u64) {
         .await
         .expect("a slow parse never obtained a flow-load permit");
     }
+    // A holder still pending after 50 milliseconds can be queued rather than
+    // parsing on a saturated host, so the refusal is polled for while the
+    // holders run instead of sampled once.
     let probe = "local flow = Flow.new('probe')\nreturn flow".to_string();
-    assert_eq!(
-        validate(router, probe).await,
-        StatusCode::SERVICE_UNAVAILABLE
-    );
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(hold_ms / 2);
+    loop {
+        let status = validate(router, probe.clone()).await;
+        if status == StatusCode::SERVICE_UNAVAILABLE {
+            return;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "API admission never refused while both permits were held: {status}"
+        );
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
 }

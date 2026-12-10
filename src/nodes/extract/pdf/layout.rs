@@ -41,7 +41,7 @@ fn numbers<const N: usize>(operands: &[Object]) -> Option<[f64; N]> {
     for (value, operand) in values.iter_mut().zip(operands.get(..N)?) {
         *value = match operand {
             Object::Integer(number) => *number as f64,
-            Object::Real(number) => f64::from(*number),
+            Object::Real(number) => *number,
             _ => return None,
         };
     }

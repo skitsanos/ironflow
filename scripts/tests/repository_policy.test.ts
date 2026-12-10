@@ -120,7 +120,9 @@ describe("repository integration policy", () => {
     expect(features.redis).toContain("redis/tokio-rustls-comp");
     expect(features.redis).toContain("dep:rustls");
     expect(dependencies.rustls.optional).toBeTrue();
-    expect(dependencies.rustls.features).toContain("ring");
+    // IF-269: AWS-LC replaces the ring provider Rustls 0.23.48 deprecated.
+    expect(dependencies.rustls.features).toContain("aws_lc_rs");
+    expect(dependencies.rustls.features).not.toContain("ring");
     expect(manifest).not.toContain("tls-rustls-insecure");
     expect(manifest).not.toContain("tls-native-tls");
   });

@@ -30,6 +30,26 @@ fn child_ran(directory: &Path) -> bool {
     directory.join("child-ran").exists()
 }
 
+/// How long a detached child takes to leave its marker on this host, so a
+/// check that no child started waits long enough to see one (IF-276).
+async fn detached_child_latency() -> std::time::Duration {
+    let directory = tempfile::tempdir().unwrap();
+    write_child(directory.path());
+    let config = json!({"flow": "child.lua", "wait": false, "input": {"value": "present"}});
+    let started = std::time::Instant::now();
+    execute("subworkflow", &config, &parent(directory.path()))
+        .await
+        .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(60), async {
+        while !child_ran(directory.path()) {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("a detached child never left its marker");
+    started.elapsed()
+}
+
 fn parent(directory: &Path) -> Context {
     Context::from([
         ("_flow_dir".into(), json!(directory)),
@@ -82,6 +102,10 @@ fn parent_key_configs(spec: &Value) -> Vec<(&'static str, Value)> {
 
 #[tokio::test]
 async fn a_missing_parent_key_fails_the_step_before_any_child_runs() {
+    // Waiting nodes return only after their children end, so their marker is
+    // final when they return. A detached child is not: it would be visible
+    // within a few times the latency of one started on purpose.
+    let settle = (detached_child_latency().await * 4).max(std::time::Duration::from_millis(200));
     for (node, config) in parent_key_configs(&json!("secret-looking-absent-key")) {
         let directory = tempfile::tempdir().unwrap();
         write_child(directory.path());
@@ -97,7 +121,9 @@ async fn a_missing_parent_key_fails_the_step_before_any_child_runs() {
             !error.contains("secret-looking-absent-key"),
             "{node} disclosed the mapping value: {error}"
         );
-        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        if config.get("wait") == Some(&json!(false)) {
+            tokio::time::sleep(settle).await;
+        }
         assert!(!child_ran(directory.path()), "{node} started a child");
     }
 }

@@ -273,6 +273,7 @@ at the listed source.
 | jobserver | MIT OR Apache-2.0 | MIT | https://github.com/rust-lang/jobserver-rs |
 | js-sys | MIT OR Apache-2.0 | MIT | https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/js-sys |
 | jsonschema | MIT | MIT | https://github.com/Stranger6667/jsonschema |
+| jsonschema-graph | MIT | MIT | https://github.com/Stranger6667/jsonschema |
 | jsonschema-regex | MIT | MIT | https://github.com/Stranger6667/jsonschema |
 | jsonschema-value | MIT | MIT | https://github.com/Stranger6667/jsonschema |
 | krilla | MIT OR Apache-2.0 | MIT | https://github.com/LaurenzV/krilla |
@@ -318,7 +319,6 @@ at the listed source.
 | noyalib | MIT OR Apache-2.0 | MIT | https://github.com/sebastienrousseau/noyalib |
 | nu-ansi-term | MIT | MIT | https://github.com/nushell/nu-ansi-term |
 | num-bigint | MIT OR Apache-2.0 | MIT | https://github.com/rust-num/num-bigint |
-| num-cmp | MIT/Apache-2.0 | MIT | https://github.com/lifthrasiir/num-cmp |
 | num-conv | MIT OR Apache-2.0 | MIT | https://github.com/jhpratt/num-conv |
 | num-integer | MIT OR Apache-2.0 | MIT | https://github.com/rust-num/num-integer |
 | num-traits | MIT OR Apache-2.0 | MIT | https://github.com/rust-num/num-traits |

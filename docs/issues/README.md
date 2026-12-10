@@ -6,7 +6,7 @@ priority, area, and title. The registry is generated with
 `bun run scripts/issues_registry.ts generate` and verified with
 `bun run scripts/issues_registry.ts check`.
 
-- Total findings: 268
+- Total findings: 277
 - Active findings: 1
 
 ## Working agreement
@@ -296,3 +296,12 @@ priority, area, and title. The registry is generated with
 | [IF-266](./IF-266.md) | P3 | Resolved | Test reliability | Flow-load admission test gives the detached parse a fixed 2 s restore window |
 | [IF-267](./IF-267.md) | P2 | Resolved | Storage/SQL | SQLite stores used the rollback journal, so open readers blocked and failed writers |
 | [IF-268](./IF-268.md) | P2 | Open | Validation workflow | Agents cannot learn which context keys a node writes or when they become readable |
+| [IF-269](./IF-269.md) | P2 | Resolved | Storage/TLS | Rustls 0.23.48 deprecates the ring provider that storage TLS installs |
+| [IF-270](./IF-270.md) | P2 | Resolved | Nodes/Extract | lopdf 0.48 maps PDF text through ToUnicode first and reads Identity-H codes as two bytes |
+| [IF-271](./IF-271.md) | P3 | Resolved | Tests/Scheduler | Flow-load admission helper samples refusal once and fails on a saturated host |
+| [IF-272](./IF-272.md) | P2 | Resolved | Tooling/Tests | A failing parallel test batch skips the single-threaded `serial` binary |
+| [IF-273](./IF-273.md) | P3 | Resolved | Tests/Lua | Lua pattern-budget test races the 10-second time budget on slow macOS runners |
+| [IF-274](./IF-274.md) | P3 | Resolved | Tests/Engine | Retry-deadline test counts attempts against the wall clock and fails on slow macOS runners |
+| [IF-275](./IF-275.md) | P3 | Resolved | Tests/Timing | Step-timeout and CMap-scan tests bound real work with fixed wall-clock limits |
+| [IF-276](./IF-276.md) | P3 | Resolved | Tests/Timing | Two "nothing else happened" checks wait a fixed time and prove nothing on a slow host |
+| [IF-277](./IF-277.md) | P3 | Resolved | Tests/Timing | The serve-drain test bounds a fresh connection's latency at 1 s and sleeps a fixed 500 ms for the drain |

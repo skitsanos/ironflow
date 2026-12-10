@@ -120,12 +120,13 @@ async fn the_worst_case_covers_long_destinations_and_byte_order_marks() {
     let text = show(font, doc, operand, 4096).await.unwrap();
     assert_eq!(text.len(), 3 * 201, "more than three bytes for each unit");
 
-    // Differences decode unlisted bytes one at a time through the base map.
+    // A ToUnicode CMap wins over /Differences (ISO 32000-1, 9.10.2; lopdf
+    // 0.48), so a code the CMap leaves out is U+FFFD, still inside the bound.
     let differences = dictionary! {
         "Type" => "Encoding", "BaseEncoding" => "Identity-H",
         "Differences" => vec![65.into(), Object::Name(b"B".to_vec())]
     };
     let (font, doc) = mapped_font(&long, differences.into());
     let text = show(font, doc, vec![1, 65, 1], 4096).await.unwrap();
-    assert_eq!(text, format!("{0}B{0}", "A".repeat(256)));
+    assert_eq!(text, format!("{0}\u{FFFD}{0}", "A".repeat(256)));
 }

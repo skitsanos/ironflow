@@ -3,7 +3,9 @@
 // binary with `--test-threads=1`. Feature and harness flags pass through, and
 // the linked test executables are removed once their invocation finishes so a
 // repeated gate never accumulates them. Library, CLI and dependency artifacts
-// stay in place for the next build.
+// stay in place for the next build. A failing invocation does not skip the
+// ones after it (IF-272); the run fails at the end, naming every failure. An
+// interrupt or a runner error stops at once.
 import { lstat, realpath, unlink } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
@@ -132,6 +134,29 @@ export async function reclaim(paths: Set<string>, targetDirectory: string): Prom
   }
 }
 
+/** A Cargo invocation that ran to completion and reported failing tests or builds. */
+export class BatchFailure extends Error {}
+
+/**
+ * Run every invocation even when an earlier one fails, so one failing target
+ * cannot hide the single-threaded binaries. Only a `BatchFailure` is deferred.
+ */
+export async function runPlan(plan: Invocation[], run: (invocation: Invocation) => Promise<void>): Promise<void> {
+  const failures: string[] = [];
+  for (const invocation of plan) {
+    try {
+      await run(invocation);
+    } catch (error) {
+      if (!(error instanceof BatchFailure)) throw error;
+      failures.push(`${invocation.selection.join(" ")}: ${error.message}`);
+      console.error(`[rust targets] continuing after: ${error.message}`);
+    }
+  }
+  if (failures.length) {
+    throw new Error(`${failures.length} of ${plan.length} Cargo test invocation(s) failed:\n  ${failures.join("\n  ")}`);
+  }
+}
+
 export async function runBatch(
   metadata: Metadata,
   packageId: string,
@@ -139,8 +164,9 @@ export async function runBatch(
 ): Promise<void> {
   const paths = new Set<string>();
   const child = Bun.spawn(command, { cwd: metadata.workspace_root, stdout: "pipe", stderr: "inherit" });
-  const interrupt = () => child.kill("SIGINT");
-  const terminate = () => child.kill("SIGTERM");
+  let signalled = false;
+  const interrupt = () => { signalled = true; child.kill("SIGINT"); };
+  const terminate = () => { signalled = true; child.kill("SIGTERM"); };
   process.on("SIGINT", interrupt);
   process.on("SIGTERM", terminate);
   let buildFinished = false;
@@ -171,7 +197,8 @@ export async function runBatch(
     pending += decoder.decode();
     if (pending) line(pending);
     const code = await child.exited;
-    if (code !== 0) throw new Error(`Cargo test batch failed (exit ${code})`);
+    if (signalled) throw new Error(`Cargo test batch interrupted (exit ${code})`);
+    if (code !== 0) throw new BatchFailure(`Cargo test batch failed (exit ${code})`);
   } finally {
     if (child.exitCode === null) child.kill();
     await child.exited;
@@ -192,13 +219,13 @@ async function main(args: string[]): Promise<void> {
   const config = options(args, pkg.features);
   const targets = selections(pkg.targets, config.features, config.tests);
   if (!targets.length) throw new Error("Cargo metadata selected no test targets");
-  for (const invocation of invocations(targets, config.harness)) {
+  await runPlan(invocations(targets, config.harness), async invocation => {
     const count = invocation.selection.filter(arg => arg.startsWith("--")).length;
     console.log(`[rust targets] ${count} target(s): ${invocation.selection.join(" ")}`
       + (invocation.harness.length ? ` -- ${invocation.harness.join(" ")}` : ""));
     await runBatch(metadata, pkg.id, ["cargo", "test", "--no-fail-fast", "--message-format=json", ...config.cargo,
       ...invocation.selection, ...(invocation.harness.length ? ["--", ...invocation.harness] : [])]);
-  }
+  });
   console.log(`[rust targets] all ${targets.length} targets passed; test executables reclaimed`);
 }
 
