@@ -80,7 +80,7 @@ impl Meter<'_> {
     }
 
     /// A tiling pattern is interpreted once per tile copy; charge every copy.
-    fn paint<'a>(&mut self, props: &DrawProps<'a>, mode: &DrawMode) {
+    fn paint<'a>(&mut self, props: &DrawProps<'a>) {
         self.mask(props.soft_mask.as_ref());
         let Paint::Pattern(pattern) = &props.paint else {
             return;
@@ -89,7 +89,7 @@ impl Meter<'_> {
             return;
         };
         let before = self.used;
-        tiling.interpret(self, Affine::IDENTITY, matches!(mode, DrawMode::Stroke(_)));
+        tiling.interpret(self, Affine::IDENTITY);
         let cell = (self.used - before).max(1);
         let copies = tile_copies(tiling.bbox.width(), tiling.x_step)
             .saturating_mul(tile_copies(tiling.bbox.height(), tiling.y_step));
@@ -108,22 +108,29 @@ fn tile_copies(extent: f64, step: f32) -> u64 {
 }
 
 impl<'a> Device<'a> for Meter<'_> {
-    fn draw_path(&mut self, _: &BezPath, props: DrawProps<'a>, mode: &DrawMode) {
+    fn draw_path(&mut self, _: &BezPath, props: DrawProps<'a>, _: &DrawMode) {
         self.charge(1);
-        self.paint(&props, mode);
+        self.paint(&props);
     }
 
     fn push_clip_path(&mut self, _: &ClipPath) {
         self.charge(1);
     }
 
-    fn push_transparency_group(&mut self, _: f32, mask: Option<SoftMask<'a>>, _: BlendMode) {
+    fn push_transparency_group(
+        &mut self,
+        _: f32,
+        mask: Option<SoftMask<'a>>,
+        _: BlendMode,
+        _isolated: bool,
+        _knockout: bool,
+    ) {
         self.charge(1);
         self.mask(mask.as_ref());
     }
 
-    fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, mode: &DrawMode) {
-        self.paint(&props, mode);
+    fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, _: &DrawMode) {
+        self.paint(&props);
         for positioned in run.glyphs() {
             self.charge(1);
             if let Glyph::Type3(glyph) = &**positioned {
