@@ -22,6 +22,24 @@ fn tokens(server: &Server) -> usize {
 }
 
 #[tokio::test]
+async fn separate_fixtures_do_not_share_tokens_at_a_reused_url() {
+    let registry = NodeRegistry::with_builtins();
+    let node = registry.get("ai_embed").unwrap();
+    let first = Server::start(Fixture::default()).await;
+    let second = Server::start(Fixture::default()).await;
+
+    let first_config = first.config("oauth");
+    let mut second_config = second.config("oauth");
+    // Use the same token URL without relying on the OS to recycle a port.
+    second_config["token_url"] = first_config["token_url"].clone();
+
+    node.execute(&first_config, &inputs()).await.unwrap();
+    node.execute(&second_config, &inputs()).await.unwrap();
+    node.execute(&second_config, &inputs()).await.unwrap();
+    assert_eq!(tokens(&first), 2, "one token per fixture identity");
+}
+
+#[tokio::test]
 async fn token_error_bodies_and_parse_details_stay_out_of_the_node_error() {
     let registry = NodeRegistry::with_builtins();
     let cases = [
