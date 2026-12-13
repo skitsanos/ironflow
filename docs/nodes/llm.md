@@ -89,6 +89,7 @@ A chat message `content` array may hold an `image_artifact` block with one of `s
 - An unknown `provider`, `mode` or `auth_type` fails the step before any request.
 - A non-2xx response fails the step with the status and redacted body.
 - A 2xx reply with neither text nor a tool call fails the step.
+- In Responses mode, refusal, reasoning and unknown parts do not count as generated text. A refusal alone fails the step. A function call without text still yields `<tool call requested>`.
 - The operator's [outbound destination policy](../SECURITY.md#outbound-destinations) applies to the resolved URL.
 
 ## Limits

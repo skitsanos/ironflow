@@ -27,6 +27,7 @@ mod catalog;
 mod claims;
 mod codec;
 mod configuration;
+mod deletion;
 mod fs;
 mod lease_lock;
 mod lease_reconciliation;
@@ -235,8 +236,9 @@ impl StateStore for JsonStateStore {
     }
 
     async fn delete_run(&self, run_id: &str) -> StorageResult<()> {
-        codec::validate_input_id(run_id)?;
-        self.delete_run_with_lease_lock(run_id).await
+        self.delete_run_with_lease_lock(run_id.to_string(), None)
+            .await
+            .map(|_| ())
     }
 
     async fn list_run_summaries(
@@ -266,7 +268,10 @@ impl StateStore for JsonStateStore {
     /// Prune via bounded summary pages rather than the default full-catalog scan
     /// (IF-051).
     async fn prune_before(&self, cutoff: jiff::Timestamp) -> StorageResult<usize> {
-        crate::storage::prune_before_via_summary_pages(self, cutoff).await
+        crate::storage::prune_before_via_summary_pages(self, cutoff, |summary| {
+            self.delete_run_with_lease_lock(summary.id, Some(cutoff))
+        })
+        .await
     }
 
     async fn claim_schedule(&self, name: &str, key: &str, ttl_seconds: u64) -> StorageResult<bool> {

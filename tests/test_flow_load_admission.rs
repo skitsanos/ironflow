@@ -175,6 +175,16 @@ async fn a_blocked_parse_makes_a_concurrent_validation_fail_fast() {
     // deliberately non-terminating parser demonstrably owns the only permit.
     wait_for_flow_load_refusal(&router).await;
 
+    // Resolution would return 404 if either handler touched this path first.
+    for endpoint in ["/flows/run", "/flows/validate"] {
+        let missing = Request::post(endpoint)
+            .header("content-type", "application/json")
+            .body(Body::from(r#"{"file":"missing.lua"}"#))
+            .unwrap();
+        let response = router.clone().oneshot(missing).await.unwrap();
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
     first.abort();
     assert!(first.await.unwrap_err().is_cancelled());
 

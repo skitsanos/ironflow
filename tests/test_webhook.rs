@@ -121,6 +121,40 @@ async fn webhook_passes_json_body_and_webhook_name_as_durable_context() {
 }
 
 #[tokio::test]
+async fn webhook_integer_range_is_checked_before_execution() {
+    let _admission = PROCESS_ADMISSION_LOCK.lock().await;
+    let flows = setup_flow_dir();
+    let app = build_test_app(
+        flows.path().to_path_buf(),
+        HashMap::from([("hello".to_string(), webhook("hello_world.lua", &[]))]),
+    );
+    for id in [
+        "18446744073709551616",
+        "18446744073709551617",
+        "-9223372036854775809",
+    ] {
+        let request = authenticated_json_request("/webhooks/hello", &format!(r#"{{"id":{id}}}"#));
+        let (status, body) = send_json(&app.router, request).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["code"], "bad_request");
+    }
+    assert!(app.store.list_runs(None).await.unwrap().is_empty());
+    let input = r#"{"ids":[-9223372036854775808,18446744073709551615,"18446744073709551617"]}"#;
+    let request = authenticated_json_request("/webhooks/hello", input);
+    let (status, body) = send_json(&app.router, request).await;
+    assert_eq!(status, StatusCode::OK);
+    let info = app
+        .store
+        .get_run_info(body["run_id"].as_str().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        info.ctx["ids"],
+        serde_json::json!([i64::MIN, u64::MAX, "18446744073709551617"])
+    );
+}
+
+#[tokio::test]
 async fn webhook_works_with_no_body() {
     let _admission = PROCESS_ADMISSION_LOCK.lock().await;
     let flows = setup_flow_dir();

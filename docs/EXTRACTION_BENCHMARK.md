@@ -6,6 +6,11 @@ It is a trend tool, not a wall-time correctness gate.
 
 ## Run it
 
+The worker uses Cargo's configured target directory. Each invocation owns a
+unique temporary directory beside its output and waits for all workers before
+removing it. Worker artifacts stay local even when the calling environment
+selects S3. Use separate output filenames for concurrent benchmarks.
+
 The benchmark requires Bun, Rust, and `/usr/bin/time` on macOS or Linux. Pass
 local calibration documents explicitly; `data/samples/` is ignored by Git and
 must never become an example dependency.

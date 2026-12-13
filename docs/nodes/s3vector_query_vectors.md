@@ -13,7 +13,7 @@ optionally scoped by a metadata filter.
 | `index` | string | No | — | Alias for `index_name`; both must resolve to the same value |
 | `index_arn` | string | One of* | `S3VECTOR_INDEX_ARN` | Index ARN, used alone instead of bucket and index names |
 | `top_k` | integer | Yes | — | Number of nearest neighbors, 1 to 2147483647; accepts an interpolated integer string |
-| `query_vector` | array of numbers | One of | — | Non-empty query embedding of finite numbers |
+| `query_vector` | array of numbers | One of | — | Non-empty query embedding of numbers that remain finite as float32 |
 | `query_vector_key` | string | One of | — | Context key holding the query embedding array |
 | `filter` | object | No | — | Metadata filter written in the flow; string values are interpolated |
 | `filter_key` | string | No | — | Context key holding the filter object |

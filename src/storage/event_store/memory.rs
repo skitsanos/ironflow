@@ -10,6 +10,8 @@ use crate::storage::event_store::{
 use crate::storage::{StorageError, StorageResult};
 
 mod fence;
+#[cfg(test)]
+mod tests;
 
 /// Maximum number of events retained by the default in-memory store across
 /// all runs. Persistent backends have their own retention controls.
@@ -28,6 +30,9 @@ const MIN_MEMORY_EVENT_BYTE_CAPACITY: usize =
 enum MemoryEntry {
     Event {
         event: RunEvent,
+        // The separate admission record can age out first. Keep its guard
+        // with each retained event, under the same byte budget (IF-301).
+        admitted: Option<Box<str>>,
         retained_bytes: usize,
     },
     /// Stream ownership record: the fence of a deleted run while `admitted`
@@ -119,7 +124,10 @@ impl MemoryEventStore {
     ) -> StorageResult<()> {
         validate_publish_event(&event)?;
         let mut state = self.state.write().await;
-        if state.fences(&event.run_id, incarnation) {
+        let ownership = state.ownership(&event.run_id);
+        if let Some(expected) = ownership
+            && (incarnation.is_none() || expected != incarnation)
+        {
             return Err(deleted_stream(&event.run_id));
         }
         if let Some(existing) = state
@@ -139,7 +147,9 @@ impl MemoryEventStore {
                 event.id
             )));
         }
-        let retained_bytes = retained_event_bytes(&event);
+        let admitted = ownership.flatten().map(Box::<str>::from);
+        let retained_bytes =
+            retained_event_bytes(&event).saturating_add(admitted.as_deref().map_or(0, str::len));
         if retained_bytes > self.byte_capacity {
             return Err(StorageError::invalid_input(format_args!(
                 "Event '{}' needs {retained_bytes} retained bytes, above the in-memory limit of {}",
@@ -149,6 +159,7 @@ impl MemoryEventStore {
         state.retained_bytes = state.retained_bytes.saturating_add(retained_bytes);
         state.entries.push_back(MemoryEntry::Event {
             event,
+            admitted,
             retained_bytes,
         });
         self.evict_to_limits(&mut state);
@@ -191,6 +202,10 @@ impl EventStore for MemoryEventStore {
     async fn delete_incarnation(&self, run_id: &str, incarnation: &str) -> StorageResult<usize> {
         validate_incarnation(incarnation)?;
         self.delete(run_id, true, Some(Some(incarnation))).await
+    }
+
+    async fn delete_unadmitted_run(&self, run_id: &str) -> StorageResult<usize> {
+        self.delete(run_id, true, Some(None)).await
     }
 
     async fn delete_orphaned_run(&self, run_id: &str) -> StorageResult<usize> {

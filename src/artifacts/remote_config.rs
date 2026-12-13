@@ -14,8 +14,8 @@ pub(super) struct RemoteConfig {
 impl RemoteConfig {
     pub(super) fn from_env() -> Result<Self> {
         let bucket = required_env("IRONFLOW_ARTIFACT_S3_BUCKET")?;
-        let prefix = std::env::var("IRONFLOW_ARTIFACT_S3_PREFIX")
-            .unwrap_or_else(|_| DEFAULT_PREFIX.to_owned());
+        let prefix = optional_env("IRONFLOW_ARTIFACT_S3_PREFIX")?
+            .unwrap_or_else(|| DEFAULT_PREFIX.to_owned());
         let prefix = validate_prefix(&prefix)?;
         let max_bytes = positive_u64_env("IRONFLOW_MAX_ARTIFACT_BYTES", DEFAULT_MAX_BYTES)?;
         let endpoint = optional_env("IRONFLOW_ARTIFACT_S3_ENDPOINT_URL")?;
@@ -67,7 +67,7 @@ fn required_env(name: &str) -> Result<String> {
     optional_env(name)?.ok_or_else(|| anyhow::anyhow!("{name} is required for S3 artifacts"))
 }
 
-fn optional_env(name: &str) -> Result<Option<String>> {
+pub(super) fn optional_env(name: &str) -> Result<Option<String>> {
     match std::env::var(name) {
         Ok(value) if value.trim() == value && !value.is_empty() => Ok(Some(value)),
         Ok(_) => bail!("{name} must be a non-empty value without surrounding whitespace"),

@@ -58,6 +58,7 @@ async fn response_json(response: axum::response::Response) -> serde_json::Value 
 
 #[tokio::test]
 async fn same_key_converges_and_different_payload_conflicts() {
+    let _admission = crate::webhook_support::PROCESS_ADMISSION_LOCK.lock().await;
     let directory = tempfile::tempdir().unwrap();
     let store = Arc::new(JsonStateStore::new(directory.path()));
     let app = app(store.clone());
@@ -87,4 +88,65 @@ async fn same_key_converges_and_different_payload_conflicts() {
         .await
         .unwrap();
     assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+}
+
+fn raw_id_request(key: &str, id: &str) -> Request<Body> {
+    Request::post("/flows/run")
+        .header("content-type", "application/json")
+        .header("idempotency-key", key)
+        .body(Body::from(format!(
+            r#"{{"source":"return Flow.new('ids')","context":{{"items":[{{"id":{id}}}]}}}}"#
+        )))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn run_integer_range_is_checked_before_idempotency_lookup() {
+    let _admission = crate::webhook_support::PROCESS_ADMISSION_LOCK.lock().await;
+    let directory = tempfile::tempdir().unwrap();
+    let store = Arc::new(JsonStateStore::new(directory.path()));
+    let app = app(store.clone());
+    for id in [
+        "18446744073709551616",
+        "18446744073709551617",
+        "-9223372036854775809",
+    ] {
+        let response = app
+            .clone()
+            .oneshot(raw_id_request("ids", id))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(response_json(response).await["code"], "bad_request");
+    }
+    assert!(store.list_runs(None).await.unwrap().is_empty());
+
+    for (key, id, different) in [
+        ("ids", "18446744073709551615", "18446744073709551614"),
+        ("negative", "-9223372036854775808", "-9223372036854775807"),
+        (
+            "quoted",
+            r#""18446744073709551616""#,
+            r#""18446744073709551617""#,
+        ),
+    ] {
+        let submit = |id| app.clone().oneshot(raw_id_request(key, id));
+        let first = submit(id).await.unwrap();
+        assert_eq!(first.status(), StatusCode::OK);
+        let replay = submit(id).await.unwrap();
+        assert_eq!(replay.status(), StatusCode::OK);
+        assert_eq!(
+            response_json(first).await["run_id"],
+            response_json(replay).await["run_id"]
+        );
+        assert_eq!(
+            submit(different).await.unwrap().status(),
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            submit("18446744073709551617").await.unwrap().status(),
+            StatusCode::BAD_REQUEST
+        );
+    }
+    assert_eq!(store.list_runs(None).await.unwrap().len(), 3);
 }

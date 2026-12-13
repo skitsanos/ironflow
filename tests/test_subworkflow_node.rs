@@ -33,6 +33,28 @@ fn write_flow(path: &std::path::Path, body: &str) {
 }
 
 #[tokio::test]
+async fn subworkflow_rejects_reserved_output_names_before_loading_the_child() {
+    let registry = NodeRegistry::with_builtins();
+    let node = registry.get("subworkflow").unwrap();
+    for key in [
+        "subworkflow_name",
+        "subworkflow_success",
+        "subworkflow_error",
+    ] {
+        let config = serde_json::json!({
+            "flow": "not-loaded.lua",
+            "output_key": key,
+            "on_error": "ignore",
+        });
+        let error = node.execute(&config, &Context::new()).await.unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            format!("subworkflow: output_key '{key}' conflicts with result metadata")
+        );
+    }
+}
+
+#[tokio::test]
 async fn subworkflow_merges_output_when_no_output_key() {
     let reg = NodeRegistry::with_builtins();
     let node = reg.get("subworkflow").unwrap();

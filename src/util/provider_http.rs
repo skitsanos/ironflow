@@ -2,6 +2,11 @@ use super::outbound::Guard;
 
 const MAX_SAME_ORIGIN_REDIRECTS: usize = 10;
 
+/// Preserve the retry classification without retaining the request URL.
+#[derive(Debug, thiserror::Error)]
+#[error("provider response body timed out")]
+pub(crate) struct ResponseBodyTimeout;
+
 /// Admit provider response bytes before decoding either success or error text.
 pub(crate) async fn bounded_response_text(
     mut response: reqwest::Response,
@@ -21,6 +26,9 @@ pub(crate) async fn bounded_response_text(
         .cloned();
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|error| {
+        if error.is_timeout() {
+            return anyhow::Error::new(ResponseBodyTimeout);
+        }
         anyhow::anyhow!(
             "{}",
             super::sensitive_url::redact_sensitive_text(&error.to_string())

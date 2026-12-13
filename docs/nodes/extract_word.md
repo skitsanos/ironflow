@@ -64,6 +64,7 @@ Each comment has `id`, `text`, and when present `author`, `initials`, `date`, an
 
 ## Behavior
 
+- WordprocessingML elements are matched by namespace, including when a document uses a different prefix or a default namespace. Attributes still need their own namespace prefix. Elements and attributes from unrelated namespaces are not interpreted as Word content.
 - Footnote references become `[^1]`, `[^2]`, ... and endnote references `[^e1]`, ... in reference order; each referenced note is listed once after the body as `[^label]: text`, footnotes first. Unreferenced notes are not returned. A custom mark moves to JSON `mark`; with `notes = false` it stays in the text.
 - Text and Markdown order: headers, body, notes, footers, separated by blank lines. Header and footer parts without text are left out.
 - Bold, italic and strikethrough are resolved through paragraph and character styles; `underline`, `color` and `highlight` come from the run only; table styles are not applied. Tracked formatting changes count as accepted.

@@ -160,7 +160,7 @@ impl WorkflowEngine {
     async fn start_new_with_run_id(
         &self,
         flow: &FlowDefinition,
-        mut initial_ctx: Context,
+        initial_ctx: Context,
         execution_overlay: ExecutionOverlay,
         run_id: String,
         final_context: FinalContext,
@@ -215,33 +215,12 @@ impl WorkflowEngine {
                 .with_context(|| format!("Failed to initialize workflow run {run_id}"));
         }
 
-        // The lease owner is unique to this incarnation of the run ID, so a
-        // deletion fence left by an earlier run with the same ID admits
-        // these events and still rejects that run's late ones (IF-184).
-        let events = match &self.events {
-            Some(events) => {
-                let admission =
-                    super::run_events::begin(events, &run_id, lease.owner(), self.metrics.as_ref())
-                        .await;
-                if let Some(warning) = admission.warning {
-                    super::run_events::record_warning(
-                        self.store.as_ref(),
-                        &run_id,
-                        lease.owner(),
-                        &mut initial_ctx,
-                        warning,
-                    )
-                    .await;
-                }
-                Some(admission.events)
-            }
-            None => None,
-        };
-
+        // No await between accepted state and handoff: a dropped caller must
+        // not strand a pending run during event admission (IF-280).
         let coordinator = RunCoordinator::new(
             self.registry.clone(),
             self.store.clone(),
-            events,
+            self.events.clone(),
             max_concurrent_tasks,
             run_id,
             flow.clone(),

@@ -6,15 +6,15 @@ use std::time::Duration;
 
 use anyhow::{Result, bail};
 use async_trait::async_trait;
-use ironflow::engine::RunEventType;
 use ironflow::engine::executor::WorkflowEngine;
 use ironflow::engine::types::{
     Context, FlowDefinition, NodeOutput, RetryConfig, RunStatus, StepDefinition, TaskStatus,
 };
+use ironflow::engine::{RunEvent, RunEventType};
 use ironflow::nodes::{Node, NodeRegistry};
-use ironflow::storage::StateStore;
 use ironflow::storage::event_store::{EventStore, MemoryEventStore};
 use ironflow::storage::null_store::NullStateStore;
+use ironflow::storage::{StateStore, StorageResult};
 
 fn step(timeout_s: f64, max_retries: u32, backoff_s: f64) -> StepDefinition {
     StepDefinition {
@@ -59,6 +59,60 @@ impl Node for AlwaysFailNode {
     async fn execute(&self, _config: &serde_json::Value, _ctx: &Context) -> Result<NodeOutput> {
         self.attempts.fetch_add(1, Ordering::SeqCst);
         bail!("injected attempt failure")
+    }
+}
+
+struct SlowAttemptStart(u32);
+
+#[async_trait]
+impl EventStore for SlowAttemptStart {
+    async fn publish(&self, event: RunEvent) -> StorageResult<()> {
+        if event.event_type == RunEventType::TaskStarted && event.attempt == Some(self.0) {
+            tokio::time::sleep(Duration::from_millis(75)).await;
+        }
+        Ok(())
+    }
+
+    async fn delete_run(&self, _: &str) -> StorageResult<usize> {
+        unreachable!()
+    }
+
+    async fn list_since(&self, _: &str, _: Option<&str>, _: usize) -> StorageResult<Vec<RunEvent>> {
+        unreachable!()
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn expired_attempt_never_polls_the_node_after_startup() {
+    for expired in [1, 2] {
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let mut registry = NodeRegistry::new();
+        registry.register(Arc::new(AlwaysFailNode {
+            attempts: attempts.clone(),
+        }));
+        let store = Arc::new(NullStateStore::new());
+        let engine = WorkflowEngine::new_with_events(
+            Arc::new(registry),
+            store.clone(),
+            Arc::new(SlowAttemptStart(expired)),
+            None,
+        );
+        let flow = FlowDefinition {
+            name: "expired_start".to_string(),
+            steps: vec![step(0.05, 2, 0.0)],
+        };
+        let id = engine.execute(&flow, Context::new()).await.unwrap();
+        let info = store.get_run_info(&id).await.unwrap();
+        // Only earlier attempts may have performed their synchronous write.
+        assert_eq!(attempts.load(Ordering::SeqCst), (expired - 1) as usize);
+        assert_eq!(info.status, RunStatus::Failed);
+        let task = &info.tasks["work"];
+        assert_eq!(task.attempt, expired);
+        assert_eq!(task.status, TaskStatus::Failed);
+        assert_eq!(
+            task.error.as_deref(),
+            Some("Task 'work' timed out after 0.05s total")
+        );
     }
 }
 

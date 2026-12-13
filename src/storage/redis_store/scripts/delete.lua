@@ -1,7 +1,10 @@
 if #KEYS ~= 2 and #KEYS ~= 10 and #KEYS ~= 11 then
     return redis.error_reply('IRONFLOW_INVALID_CATALOG_KEYS')
 end
-if #ARGV ~= 1 then return redis.error_reply('IRONFLOW_INVALID_DELETE_ARGUMENTS') end
+-- Ordinary deletion takes only the ID. Pruning must supply both the mode
+-- and the expected start: a missing guard must never become a plain delete.
+local pruning = #ARGV == 3 and ARGV[2] == 'prune' and ARGV[3] ~= ''
+if #ARGV ~= 1 and not pruning then return redis.error_reply('IRONFLOW_INVALID_DELETE_ARGUMENTS') end
 local seen = {}
 for _, key in ipairs(KEYS) do
     if seen[key] then return redis.error_reply('IRONFLOW_STATE_KEY_ALIAS') end
@@ -60,6 +63,17 @@ local raw_info = redis.call('HGET', KEYS[1], 'info')
 local info_ok, info = pcall(cjson.decode, raw_info)
 if not info_ok or type(info) ~= 'table' or info['id'] ~= ARGV[1] then
     return redis.error_reply('IRONFLOW_CURRENT_RUN_OWNER_MISMATCH')
+end
+-- Pruning supplies the exact persisted start that passed Rust's whole-
+-- microsecond cutoff. Match it without converting timestamps to Lua numbers.
+if pruning then
+    local terminal = { success = true, failed = true, stalled = true, cancelled = true }
+    if not terminal[info['status']] or type(info['started']) ~= 'string' then
+        return {0, ''}
+    end
+    if info['started'] ~= ARGV[3] then
+        return {3, info['started']}
+    end
 end
 local lease_owner = redis.call('HGET', KEYS[1], 'lease_owner')
 local lease_expiry = redis.call('HGET', KEYS[1], 'lease_expires_micros')

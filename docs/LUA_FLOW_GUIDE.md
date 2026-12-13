@@ -57,6 +57,11 @@ flow:step("merge", nodes.log({
 })):depends_on("fetch_users", "fetch_orders")
 ```
 
+Pass each dependency as a separate UTF-8 string. A table, `nil`, a number or
+any other invalid argument rejects the entire call and identifies its
+one-based position. This also applies to `step_if`, where the dependencies
+gate the condition itself.
+
 ## Retries
 
 Configure retry behavior per step:
@@ -619,6 +624,11 @@ relative to the decoded source string. They remain warnings unless `--strict`
 is supplied. Validation also compiles string-valued code without executing it,
 so invalid syntax is always an error.
 
+Defining a nested function does not initialize globals in the enclosing
+handler. Validation keeps assignments inside that function local to its
+analysis; it does not infer side effects from calls. Prefer returning a value
+and assigning it explicitly in the caller.
+
 Repeated registrations report each source warning once, at its original
 location. Lua exposes a function's start and end lines but not its source
 columns. If multiple function definitions share that exact line range,
@@ -634,6 +644,15 @@ dependencies. Both caps are fixed and apply wherever a flow is loaded. Build
 flows with `Flow.new`, `flow:step`, and the step builder methods: the loader
 measures the step and dependency lists itself and rejects a list that carries
 a metatable or a `_step_count` that does not match the steps the flow holds.
+
+Loading and validation also enforce a fixed 64 MiB materialization budget
+across all step configurations. Each occurrence counts, even when steps
+reuse the same Lua table or string. The loader counts the JSON value slots,
+object key slots and UTF-8 bytes of keys and string values, including the
+factory's `_node_type` and the injected `_step_name`. This is separate from
+the Lua heap and per-conversion limits, not a measure of process memory.
+If a generated flow hits this limit, move repeated payloads into context or
+artifacts and reference them by key.
 
 Validation additionally rejects flow source, and string-valued
 `nodes.code.source`, whose syntax nests deeper than 1,000 levels. Lua refuses

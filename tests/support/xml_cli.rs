@@ -39,7 +39,7 @@ async fn extraction_part_admission_stays_bounded_in_separate_processes() {
             "extract_word",
             "word/document.xml",
             format!(
-                "<w:document xmlns:w=\"urn:w\"><w:p><w:r><w:t>{}</w:t></w:r></w:p></w:document>",
+                "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:p><w:r><w:t>{}</w:t></w:r></w:p></w:document>",
                 "&#x1F680;".repeat(64)
             ),
         ),

@@ -176,7 +176,7 @@ fn attach_builder_methods(
 ) -> LuaResult<()> {
     // builder:depends_on(...)
     let depends_fn = lua.create_function(move |_lua, args: LuaMultiValue| {
-        let mut iter = args.into_iter();
+        let mut iter = args.iter();
         let builder: LuaTable = iter
             .next()
             .ok_or_else(|| LuaError::RuntimeError("expected self".into()))?
@@ -188,16 +188,18 @@ fn attach_builder_methods(
         let deps: LuaTable = target.get("dependencies")?;
         // Append after the entries the table really holds: `#deps` would ask a
         // script-defined `__len` where to write.
-        let mut idx = deps.raw_len();
-
-        for arg in iter {
-            if let Some(dep) = arg
-                .as_string()
-                .and_then(|s| s.to_str().ok().map(|s| s.to_string()))
-            {
-                idx += 1;
-                deps.raw_set(idx, dep)?;
+        let start = deps.raw_len();
+        // Validate the entire call before mutating the builder, even under pcall.
+        for (index, arg) in iter.enumerate() {
+            if arg.as_string().is_none_or(|s| s.to_str().is_err()) {
+                return Err(LuaError::RuntimeError(format!(
+                    "depends_on argument {} must be a UTF-8 step name string",
+                    index + 1
+                )));
             }
+        }
+        for (index, arg) in args.into_iter().enumerate().skip(1) {
+            deps.raw_set(start + index, arg)?;
         }
         Ok(builder)
     })?;

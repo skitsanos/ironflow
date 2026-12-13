@@ -221,6 +221,10 @@ impl EventStore for RedisEventStore {
         self.delete(run_id, true, Some(Some(incarnation))).await
     }
 
+    async fn delete_unadmitted_run(&self, run_id: &str) -> StorageResult<usize> {
+        self.delete(run_id, true, Some(None)).await
+    }
+
     async fn delete_orphaned_run(&self, run_id: &str) -> StorageResult<usize> {
         self.delete(run_id, false, None).await
     }

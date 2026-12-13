@@ -1,6 +1,25 @@
 use super::*;
 
 #[test]
+fn nested_function_assignments_do_not_initialize_outer_globals() {
+    let source = r#"function(ctx)
+    local amount = ctx.amount
+    rate = 2
+    local function init()
+        invoice_total = amount * rate
+        return invoice_total
+    end
+    return {n = invoice_total + rate}
+end"#;
+    let analysis = HandlerDiagnostics::analyze(&format!("local handler = {source}")).unwrap();
+    analysis.record_handler(1, 9).unwrap();
+    let warnings = analysis.warnings().unwrap();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert_eq!((warnings[0].line, warnings[0].column), (8, 17));
+    assert!(warnings[0].message.contains("invoice_total"));
+}
+
+#[test]
 fn records_only_undefined_reads_inside_registered_handlers_once() {
     let source = r#"
 local flow = Flow.new("lint")

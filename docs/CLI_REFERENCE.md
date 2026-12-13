@@ -62,6 +62,11 @@ Execute a workflow from a Lua flow file.
 ironflow run flow.lua --context '{"user": "Alice"}' --verbose
 ```
 
+For `--context`, `POST /flows/run` and JSON webhook bodies, quote integer IDs
+outside `-9223372036854775808` through `18446744073709551615` as strings.
+Larger integer literals are rejected before decoding, rather than rounded
+to a floating-point number. Fractional and exponent notation denotes floats.
+
 Each value in `--context` may nest arrays and objects at most 123 levels deep
 (a scalar has depth 0, `[[1]]` has depth 2). A deeper value is refused before
 a run record exists, with `Invalid --context JSON: value '<key>' is nested
@@ -89,6 +94,11 @@ Parse and validate a flow file without executing it. Checks for:
 - A flow table that `Flow.new` and `flow:step` did not build consistently
 - More than 10,000 steps in the flow, or more than 10,000 dependencies on one
   step
+- A non-string or invalid UTF-8 argument to `depends_on`. Pass dependency
+  names as separate arguments, not a Lua table.
+- More than 64 MiB of materialized step configuration across the flow.
+  Shared Lua values count each time they are converted. This accounting
+  includes keys and value storage; it is not a process memory limit.
 - Flow source or string-valued `code` node source nested deeper than 1,000
   syntax levels
 - Child flows that fail to load or validate, and child-flow recursion (see
@@ -1158,7 +1168,9 @@ retried `DELETE` that finds the state absent while a newer run already owns
 the stream returns `404 not_found`, because the events it would have removed
 were replaced when that run started.
 
-The owner record is the run's first write to the event store. It is attempted
+After durable initialization the coordinator owns event admission, even
+if the caller stops waiting. The owner record is the run's first write
+to the event store. It is attempted
 up to three times, each attempt bounded to one second, with pauses of 50 ms
 and 200 ms. If it still fails, the run executes and its state is recorded
 normally, but its events are rejected when an earlier run with the same ID
@@ -1176,7 +1188,8 @@ key that follows the stream's `REDIS_TTL`, or one entry of the memory queue;
 deleting the run turns it into the fence. The memory backend keeps events,
 owner records and fences in one oldest-first queue bounded by both the configured
 entry count and a fixed 64 MiB retained-heap estimate, so they disappear on
-restart or eviction. Current-layout Redis deletion atomically fences and
+restart or eviction. Retained events also keep their owner identity if the
+separate record is evicted. Current-layout Redis deletion atomically fences and
 unlinks its list/index/sequence/layout keys after preflighting the command.
 If `UNLINK` is unavailable or denied by Redis ACLs, deletion fails before any
 fence or namespace mutation.
@@ -1819,7 +1832,7 @@ This is resolved after dotenv loading by both `serve` and `list`.
 |----------|---------|-------------|
 | `IRONFLOW_MAX_CONCURRENT_TASKS` | number of CPUs | Maximum tasks running in parallel per workflow execution. `0` is retained as a compatibility spelling for `1`; invalid values and values above Tokio's supported semaphore ceiling fail before execution. |
 | `IRONFLOW_MAX_CONCURRENT_RUNS` | unlimited | Process-wide cap on concurrently executing API-, webhook-, and scheduler-triggered runs. The permit follows a detached run until its coordinator settles. At capacity, API/webhook requests receive `503 Service Unavailable` and a scheduled instant is skipped. `0` or unset means unlimited; invalid or unsupported values fail server startup. |
-| `IRONFLOW_MAX_CONCURRENT_FLOW_LOADS` | `2` | Process-wide positive ceiling for concurrent Lua flow-definition loads by API validation/execution, webhooks, and schedules. Admission is held until detached blocking parsing actually stops. At capacity, API/webhook requests receive `503 Service Unavailable` immediately. A scheduled instant is not skipped: it waits up to 5 seconds for a permit and is otherwise retried on later ticks within its grace window. Zero, invalid, or unsupported values fail server startup. |
+| `IRONFLOW_MAX_CONCURRENT_FLOW_LOADS` | `2` | Process-wide positive ceiling for concurrent filesystem resolution and Lua flow-definition loads by API validation/execution, webhooks, and schedules. Admission is held until blocking resolution and parsing actually stop. At capacity, API/webhook requests receive `503 Service Unavailable` immediately. A scheduled instant is not skipped: it waits up to 5 seconds for a permit and is otherwise retried on later ticks within its grace window. Zero, invalid, or unsupported values fail server startup. |
 | `IRONFLOW_MAX_FLOW_SOURCE_BYTES` | `1048576` | Positive maximum UTF-8 bytes accepted for a file or inline Lua flow source, enforced before Lua VM creation. Zero or invalid values fail startup. Independently of this limit, a flow may declare at most 10,000 steps and a step at most 10,000 dependencies, and validation rejects source or embedded `code` source whose syntax nests deeper than 1,000 levels; these three caps are fixed |
 | `IRONFLOW_MAX_RUN_SECONDS` | unlimited | Run-level wall-clock deadline. A run exceeding it is cancelled (terminal status `cancelled`), reclaiming a step that hangs without its own `timeout()`. `0` or unset means no deadline; invalid values fail before execution/server startup. |
 | `IRONFLOW_LUA_MAX_INSTRUCTIONS` | `5000000` | Max Lua VM instructions per flow parse/code execution; `0` disables |
@@ -1839,7 +1852,7 @@ This is resolved after dotenv loading by both `serve` and `list`.
 | `IRONFLOW_MAX_TRANSCRIBE_RESPONSE_BYTES` | `26214400` | Maximum transcription-provider response body. Checked while streaming even when `Content-Length` is absent or wrong; zero or invalid values fail startup. |
 | `IRONFLOW_MAX_HTTP_BODY_BYTES` | `52428800` | Maximum HTTP node, embedding, ArangoDB Cursor API, Slack, or Resend response body bytes, raw artifact upload, or complete multipart request size. Declared sizes are checked up front and actual sizes while streaming; multipart admission includes conservative generated-framing allowance. Response text/JSON decoding can use additional memory. Also caps embedding OAuth token responses. Does not apply to SMTP. |
 | `IRONFLOW_MAX_EMBEDDING_VALUES` | `16777216` | Maximum total scalar values across one `ai_embed` or `ai_chunk_semantic` vector matrix, not per batch. Default equals 128 MiB of raw `f64` values; parsing, JSON, containers, and semantic processing use additional memory. Zero or invalid values fail startup. |
-| `IRONFLOW_MAX_FILE_BYTES` | `52428800` | Maximum `read_file` payload and final `write_file` size (including an existing file in append mode), streamed `s3_get_object` response body, HTML/SRT/VTT extraction input, the `html_to_markdown` input string, and raw DOCX/PPTX archive size |
+| `IRONFLOW_MAX_FILE_BYTES` | `52428800` | Maximum serialized `cache_get` file entry, `read_file` payload and final `write_file` size (including an existing file in append mode), streamed `s3_get_object` response body, HTML/SRT/VTT extraction input, the `html_to_markdown` input string, and raw DOCX/PPTX archive size |
 | `IRONFLOW_MAX_IMAGE_ENCODED_BYTES` | `52428800` | Maximum encoded bytes for one image path, artifact, or decoded Base64 source, checked before image pixel allocation |
 | `IRONFLOW_MAX_IMAGE_PIXELS` | `25000000` | Maximum decoded pixels in one source image or generated image transform |
 | `IRONFLOW_MAX_IMAGE_DECODE_ALLOCATION_BYTES` | `134217728` | Maximum decoder-managed allocation and admitted image working-buffer estimate, not a process-memory cap. Transforms check retained source plus known output buffers; `image_resize` also budgets the RGBA-float intermediate and filter scratch before pixel decoding/resizing. `image_to_pdf` includes encoded, conversion, and compression buffers for non-JPEG sources |
@@ -1850,7 +1863,7 @@ This is resolved after dotenv loading by both `serve` and `list`.
 | `IRONFLOW_ARTIFACT_DIR` | `data/artifacts` | Immutable local store, or private staging/cache when the S3 backend is selected. Files use `sha256/<digest>`. |
 | `IRONFLOW_MAX_ARTIFACT_BYTES` | `52428800` | Positive maximum bytes uploaded to or restored from the S3 artifact backend, enforced against descriptors, response metadata, and streamed bytes. |
 | `IRONFLOW_ARTIFACT_S3_BUCKET` | — | Required bucket name or MRAP ARN when `IRONFLOW_ARTIFACT_BACKEND=s3`. Use standard AWS credentials or workload identity. MRAPs use SigV4a with path-style addressing disabled; see [S3 signing](SECURITY.md#s3-signing). |
-| `IRONFLOW_ARTIFACT_S3_PREFIX` | `ironflow/artifacts` | Safe 1–512 byte object-key prefix; objects are stored beneath `<prefix>/sha256/<digest>`. |
+| `IRONFLOW_ARTIFACT_S3_PREFIX` | `ironflow/artifacts` | Valid UTF-8, safe 1–512 byte object-key prefix; objects are stored beneath `<prefix>/sha256/<digest>`. |
 | `IRONFLOW_ARTIFACT_S3_REGION` | SDK chain | Optional artifact-specific AWS region override. |
 | `IRONFLOW_ARTIFACT_S3_ENDPOINT_URL` | SDK default | Optional S3-compatible endpoint. Credentials and endpoint values are not placed in artifact descriptors. |
 | `IRONFLOW_ARTIFACT_S3_FORCE_PATH_STYLE` | `false` | Strict `true`/`false` path-style addressing switch for compatible services. |
@@ -1895,7 +1908,7 @@ This is resolved after dotenv loading by both `serve` and `list`.
 | `IRONFLOW_MAX_LIVE_CHILD_RUNS` | `4096` | Maximum child runs alive at once in the process, counted across `subworkflow` (waiting or detached), `parallel_subworkflows`, `repeat_subworkflow` and `tool_dispatch` at every nesting level and under every top-level run. A child that finds no free slot is refused with `child workflow run limit reached` and fails its step; it does not wait |
 | `IRONFLOW_MAX_REPEAT_ITERATIONS` | `128` | Maximum `repeat_subworkflow` iterations requested by one node; valid range is 1–1024, checked at startup |
 | `IRONFLOW_MCP_SESSION_CACHE_SIZE` | `1024` | Maximum live MCP session handles; least-recently-used overflow sessions are closed |
-| `IRONFLOW_MCP_SESSION_TTL_SECS` | `3600` | Idle TTL for live MCP sessions; expired sessions are closed when another session is inserted or leased |
+| `IRONFLOW_MCP_SESSION_TTL_SECS` | `3600` | Idle TTL after the last completed action for live MCP sessions; expired sessions are closed when another session is inserted or leased |
 | `IRONFLOW_MAX_MCP_RESULT_BYTES` | `4194304` | Maximum JSON size of the result one `mcp_client` action (`initialize`, `list_tools`, `call_tool`) may write to workflow context. The transports bound a reply on the wire (16 MiB for a Streamable HTTP JSON response, `IRONFLOW_MAX_SHELL_OUTPUT_BYTES` for a stdio frame); a result above this limit fails the step instead of entering context |
 | `IRONFLOW_OAUTH_CACHE_SIZE` | `128` | Maximum cached OAuth client token tuples |
 

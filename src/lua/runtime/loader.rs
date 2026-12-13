@@ -3,6 +3,7 @@ use mlua::prelude::*;
 
 use crate::engine::types::FlowDefinition;
 use crate::lua::analysis::{HandlerDiagnostics, LuaDiagnostic};
+use crate::lua::conversion::ConfigBudget;
 use crate::lua::sandbox::{new_sandboxed_lua, register_shared_globals};
 use crate::nodes::NodeRegistry;
 use crate::nodes::composition::validate_guard_conditions;
@@ -16,6 +17,8 @@ use super::api::register_flow_api;
 use super::extractor::extract_flow;
 use super::source;
 use super::validation::validate_code_sources;
+
+const MAX_FLOW_CONFIG_BYTES: usize = 64 * 1024 * 1024;
 
 /// Lua runtime for loading and parsing flow definitions.
 pub struct LuaRuntime;
@@ -72,7 +75,14 @@ impl LuaRuntime {
         checkpoint(&execution)?;
         let source = source::read_file(path, max_flow_source_bytes(), execution.as_ref())?;
         checkpoint(&execution)?;
-        Self::load_source(&source, path, registry, execution, collect_diagnostics)
+        Self::load_source(
+            &source,
+            path,
+            registry,
+            execution,
+            collect_diagnostics,
+            MAX_FLOW_CONFIG_BYTES,
+        )
     }
 
     /// Load a flow definition from a Lua string.
@@ -129,7 +139,14 @@ impl LuaRuntime {
         source::validate(source, max_flow_source_bytes())?;
         checkpoint(&execution)?;
 
-        Self::load_source(source, "<inline>", registry, execution, collect_diagnostics)
+        Self::load_source(
+            source,
+            "<inline>",
+            registry,
+            execution,
+            collect_diagnostics,
+            MAX_FLOW_CONFIG_BYTES,
+        )
     }
 
     fn load_source(
@@ -138,6 +155,7 @@ impl LuaRuntime {
         registry: &NodeRegistry,
         execution: Option<ExecutionControl>,
         collect_diagnostics: bool,
+        max_config_bytes: usize,
     ) -> Result<ValidatedFlow> {
         let diagnostics = collect_diagnostics
             .then(|| HandlerDiagnostics::analyze(source))
@@ -168,7 +186,7 @@ impl LuaRuntime {
         collect_lua_garbage(&lua, limits)?;
         checkpoint(&execution)?;
 
-        let flow = extract_flow(&lua, &flow_table)?;
+        let flow = extract_flow(&lua, &flow_table, ConfigBudget::new(max_config_bytes))?;
         validate_guard_conditions(&flow)?;
         checkpoint(&execution)?;
         let mut warnings = diagnostics
@@ -226,3 +244,6 @@ fn checkpoint(execution: &Option<ExecutionControl>) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

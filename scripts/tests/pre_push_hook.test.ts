@@ -23,7 +23,10 @@ function git(cwd: string, ...args: string[]): string {
 
 type Outcome = { code: number; stderr: string; trace: string[] };
 
-async function pushDevelop(options: { receipt: number; mode?: string; dirty?: boolean; remoteRef?: string }): Promise<Outcome> {
+async function pushDevelop(options: {
+  receipt: number; mode?: string; dirty?: boolean; remoteRef?: string;
+  checkout?: "different" | "same-tree"; mutate?: boolean;
+}): Promise<Outcome> {
   // The fake tools and their trace live beside the repository, never inside
   // it: the hook requires a clean worktree.
   const base = await mkdtemp(join(tmpdir(), "ironflow-pre-push-"));
@@ -41,6 +44,8 @@ async function pushDevelop(options: { receipt: number; mode?: string; dirty?: bo
     await writeFile(join(root, "flow.lua"), "return 2\n");
     git(root, "commit", "-qam", "head");
     const head = git(root, "rev-parse", "HEAD");
+    if (options.checkout === "different") git(root, "switch", "--detach", baseCommit);
+    if (options.checkout === "same-tree") git(root, "commit", "--allow-empty", "-qm", "same tree");
     if (options.dirty) await writeFile(join(root, "scratch.txt"), "uncommitted\n");
 
     // The fake tools record every invocation; the receipt check returns the requested status.
@@ -51,7 +56,10 @@ case "$*" in
 esac
 exit 0
 `);
-    await writeFile(join(bin, "cargo"), `#!/bin/sh\nprintf 'cargo %s\\n' "$*" >> "$HOOK_TRACE"\nexit 0\n`);
+    await writeFile(join(bin, "cargo"), `#!/bin/sh
+printf 'cargo %s\\n' "$*" >> "$HOOK_TRACE"
+if [ "$MUTATE" = yes ]; then echo changed > flow.lua; fi
+`);
     for (const file of [join(bin, "bun"), join(bin, "cargo")]) await chmod(file, 0o755);
 
     const remoteRef = options.remoteRef ?? "refs/heads/develop";
@@ -62,6 +70,7 @@ exit 0
         PATH: `${bin}:${environment.PATH}`,
         HOOK_TRACE: trace,
         RECEIPT_STATUS: String(options.receipt),
+        MUTATE: options.mutate ? "yes" : "no",
         ...(options.mode === undefined ? {} : { IRONFLOW_PREPUSH_GATE: options.mode }),
       },
       stdin: new TextEncoder().encode(`refs/heads/develop ${head} ${remoteRef} ${baseCommit}\n`),
@@ -100,12 +109,33 @@ test("a develop push without a receipt is blocked before any build", async () =>
 });
 
 test("the fast mode runs the bounded checks instead of the receipt", async () => {
-  const outcome = await pushDevelop({ receipt: 1, mode: "fast" });
+  const outcome = await pushDevelop({ receipt: 1, mode: "fast", checkout: "same-tree" });
   expect(outcome.code, outcome.stderr).toBe(0);
   expect(outcome.trace).toContain("cargo fmt --all -- --check");
   expect(outcome.trace).toContain("cargo clippy --all-targets -- -D warnings");
   expect(outcome.trace).toContain("bun --no-env-file scripts/test_rust_targets.ts --test examples --test cli");
   expect(outcome.trace.some((line) => line.includes("gate_receipt.ts") || line.includes("integration_gate"))).toBeFalse();
+});
+
+test("fast mode refuses a different outgoing tree before checks and detects mid-check edits", async () => {
+  const different = await pushDevelop({ receipt: 0, mode: "fast", checkout: "different" });
+  expect(different.code).not.toBe(0);
+  expect(different.stderr).toContain("outgoing develop tree");
+  expect(different.trace).toEqual([
+    "bun run scripts/check_incoming_prs.ts", "bun run scripts/development_version.ts check HEAD BASE",
+  ]);
+  const changed = await pushDevelop({ receipt: 0, mode: "fast", mutate: true });
+  expect(changed.code).not.toBe(0);
+  expect(changed.stderr).toContain("changed during fast validation");
+});
+
+test("a different checkout still allows a matching outgoing receipt and ignores other refs", async () => {
+  const full = await pushDevelop({ receipt: 0, mode: "full", checkout: "different" });
+  expect(full.code, full.stderr).toBe(0);
+  expect(full.trace.at(-1)).toBe("bun --no-env-file scripts/gate_receipt.ts check HEAD");
+  const other = await pushDevelop({ receipt: 1, mode: "fast", checkout: "different", remoteRef: "refs/heads/topic" });
+  expect(other.code).toBe(0);
+  expect(other.trace).toEqual([]);
 });
 
 test("a dirty worktree, an unknown mode and a non-develop ref behave as documented", async () => {

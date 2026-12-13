@@ -138,8 +138,7 @@ async fn extract_word_is_strict_bounded_and_special_file_safe() {
         );
     }
 
-    let malformed_numbering =
-        r#"<w:numbering xmlns:w="urn:test"><w:num w:numId=broken/></w:numbering>"#;
+    let malformed_numbering = r#"<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:num w:numId=broken/></w:numbering>"#;
     let malformed = write_docx(
         directory.path(),
         "malformed-optional.docx",
@@ -154,7 +153,7 @@ async fn extract_word_is_strict_bounded_and_special_file_safe() {
         .to_string();
     assert!(error.contains("word/numbering.xml"), "{error}");
 
-    let nested_comments = r#"<w:comments xmlns:w="urn:test">
+    let nested_comments = r#"<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:comment w:id="1"><w:comment w:id="2"></w:comment></w:comment>
 </w:comments>"#;
     let nested = write_docx(
@@ -171,7 +170,7 @@ async fn extract_word_is_strict_bounded_and_special_file_safe() {
         .to_string();
     assert!(error.contains("nested comments"), "{error}");
 
-    let numbering = r#"<w:numbering xmlns:w="urn:test">
+    let numbering = r#"<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:abstractNum w:abstractNumId="1"><w:lvl><w:numFmt w:val="decimal"/></w:lvl></w:abstractNum>
 <w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>"#;
     let cumulative = write_docx(
@@ -213,7 +212,7 @@ async fn extract_word_is_strict_bounded_and_special_file_safe() {
         "<w:p>{range_starts}<w:r><w:t>{anchored_text}</w:t></w:r>{range_ends}</w:p>"
     ));
     let comments = format!(
-        "<w:comments xmlns:w=\"urn:test\">{}</w:comments>",
+        "<w:comments xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">{}</w:comments>",
         (0..12)
             .map(|id| format!(
                 r#"<w:comment w:id="{id}"><w:p><w:r><w:t>note</w:t></w:r></w:p></w:comment>"#

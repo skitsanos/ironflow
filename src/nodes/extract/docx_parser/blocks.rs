@@ -9,7 +9,9 @@ use quick_xml::events::BytesStart;
 use super::super::resource::Budget;
 use super::properties::{RunFormat, apply_paragraph_property, apply_run_property};
 use super::styles::StyleSheet;
-use super::{DocxBlock, DocxCell, DocxParagraph, DocxReferences, DocxRow, DocxRun, DocxTable};
+use super::{
+    DocxBlock, DocxCell, DocxParagraph, DocxReferences, DocxRow, DocxRun, DocxTable, WordXml,
+};
 
 mod placement;
 mod references;
@@ -70,11 +72,11 @@ impl BlockBuilder {
         &mut self,
         event: &BytesStart<'_>,
         is_empty: bool,
-        version: quick_xml::XmlVersion,
+        scope: WordXml<'_>,
         lookups: &Lookups<'_>,
         budget: &mut Budget<'_>,
     ) -> Result<()> {
-        let name = event.name();
+        let name = scope.element(event.name());
         let name = name.as_ref();
         if SKIPPED.contains(&name) {
             self.skip_depth += u64::from(!is_empty);
@@ -95,13 +97,13 @@ impl BlockBuilder {
             "w:p" | "w:r" | "w:t" | "w:tab" | "w:br" => self.open_text(name, is_empty, budget),
             "w:pPr" | "w:pStyle" | "w:numPr" | "w:ilvl" | "w:numId" | "w:rPr" | "w:rStyle"
             | "w:b" | "w:i" | "w:u" | "w:strike" | "w:color" | "w:highlight" => {
-                self.open_property(name, event, is_empty, version, lookups, budget)
+                self.open_property(name, event, is_empty, scope, lookups, budget)
             }
             "w:footnoteReference"
             | "w:endnoteReference"
             | "w:headerReference"
             | "w:footerReference"
-            | "w:del" => self.open_reference(name, event, is_empty, version, budget),
+            | "w:del" => self.open_reference(name, event, is_empty, scope, budget),
             _ => Ok(()),
         }
     }
@@ -165,7 +167,7 @@ impl BlockBuilder {
         name: &str,
         event: &BytesStart<'_>,
         is_empty: bool,
-        version: quick_xml::XmlVersion,
+        scope: WordXml<'_>,
         lookups: &Lookups<'_>,
         budget: &mut Budget<'_>,
     ) -> Result<()> {
@@ -177,11 +179,11 @@ impl BlockBuilder {
             ("w:rPr", Some(_)) => frame.in_run_props = !is_empty,
             (_, Some(run)) if frame.in_run_props => {
                 let format = &mut frame.format;
-                apply_run_property(name, event, run, format, version, lookups, budget)?;
+                apply_run_property(name, event, run, format, scope, lookups, budget)?;
             }
             _ if frame.in_para_props => {
                 let paragraph = &mut frame.paragraph;
-                apply_paragraph_property(name, event, paragraph, version, lookups, budget)?;
+                apply_paragraph_property(name, event, paragraph, scope, lookups, budget)?;
             }
             _ => {}
         }

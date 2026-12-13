@@ -466,7 +466,6 @@ async fn sqlite_startup_repairs_only_missing_or_stale_sequence_counters() {
 
 #[cfg(feature = "postgres")]
 fn postgres_database_url() -> Option<String> {
-    dotenvy::dotenv().ok();
     std::env::var("DATABASE_URL")
         .ok()
         .filter(|url| url.starts_with("postgres://") || url.starts_with("postgresql://"))

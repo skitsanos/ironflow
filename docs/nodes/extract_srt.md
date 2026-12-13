@@ -42,7 +42,8 @@ Parse an SRT subtitle file into a plain-text transcript, a cue list with timings
 - `format = "markdown"` requires an `output_key` other than `transcript`. The keys `transcript`, `cues_key`, `output_key` and `metadata_key` must all differ.
 - Setting both `path` and `source_key`, neither, or a non-string value for a string parameter fails the step. The file must be valid UTF-8.
 - A line containing `-->` with an unparsable or reversed timing fails the step with its line number.
-- Cue numbers are ignored. Cue lines are joined with spaces, markup tags such as `<i>` are removed, and cues with no text are dropped.
+- An optional fraction after a comma or dot must contain only ASCII digits, at least one. Fractions are padded or truncated to milliseconds without rounding.
+- Cue numbers are ignored. Cue lines are joined with spaces and cues with no text are dropped. Formatting tags (`b`, `i`, `u`, `s`, `strike`, `font`) are removed. Comparisons such as `Temperature < 5 degrees` and unmatched angle brackets remain literal.
 - Markdown renders one line per cue: ``- `00:00:01.000` -> `00:00:04.500`: text``.
 
 ## Limits

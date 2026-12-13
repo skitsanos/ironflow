@@ -50,13 +50,19 @@ see [replica deployment](REPLICA_DEPLOYMENT.md).
 
 ## Release version tags
 
-After all binary archives and the GitHub Release have been published, the
-[Release workflow](../.github/workflows/release.yml) calls
+Before building archives, the [Release workflow](../.github/workflows/release.yml)
+requires a stable `vX.Y.Z` tag on the checked-out commit, reachable from
+`origin/main`, with exactly `X.Y.Z` in the tagged `Cargo.toml`. A failed
+check blocks both GitHub and container publication. To run the guard locally
+with the tag and `origin/main` available, use
+`RELEASE_TAG=vX.Y.Z bun --no-env-file scripts/tag_container_release.ts --check-tag`.
+
+After publishing the archives and GitHub Release, the workflow calls
 [Container release tags](../.github/workflows/container-release.yml). It promotes
 the existing `sha-<release-commit>` image to `X.Y.Z` on both registries without
 rebuilding or moving `latest` or `develop`. The complete OCI index, including its
-SBOM and provenance, keeps the same digest. The release tag must be a stable
-`vX.Y.Z` tag reachable from `main`, and its manifest version must match.
+SBOM and provenance, keeps the same digest. Promotion rechecks the tag,
+ancestry and manifest version.
 
 Promotion waits up to five minutes per source reference for Container publication.
 Missing images fail the job after that bounded wait; rerun it after Container

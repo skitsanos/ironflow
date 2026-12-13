@@ -212,7 +212,10 @@ impl StateStore for RedisStateStore {
     /// Prune via bounded summary pages rather than the default full-catalog scan
     /// (IF-051).
     async fn prune_before(&self, cutoff: jiff::Timestamp) -> StorageResult<usize> {
-        crate::storage::prune_before_via_summary_pages(self, cutoff).await
+        crate::storage::prune_before_via_summary_pages(self, cutoff, |summary| {
+            self.prune_candidate(summary)
+        })
+        .await
     }
 
     async fn claim_schedule(&self, name: &str, key: &str, ttl_seconds: u64) -> StorageResult<bool> {

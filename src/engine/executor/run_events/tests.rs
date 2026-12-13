@@ -145,11 +145,15 @@ async fn warning_is_recorded_in_the_context_and_on_the_stored_run() {
         .init_run("run", "flow", &Context::new())
         .await
         .unwrap();
-    let mut ctx = Context::from([("kept".to_string(), serde_json::json!(1))]);
+    let ctx = RwLock::new(Arc::new(Context::from([(
+        "kept".to_string(),
+        serde_json::json!(1),
+    )])));
 
-    record_warning(&store, "run", "owner", &mut ctx, "no events".to_string()).await;
+    record_warning(&store, "run", "owner", &ctx, "no events".to_string()).await;
 
     let expected = serde_json::json!("no events");
+    let ctx = ctx.into_inner();
     assert_eq!(ctx.get(EVENT_STREAM_WARNING_KEY), Some(&expected));
     assert_eq!(ctx.get("kept"), Some(&serde_json::json!(1)));
     let stored = store.get_ctx("run").await.unwrap();

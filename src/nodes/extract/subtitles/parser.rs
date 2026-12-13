@@ -9,6 +9,7 @@ use super::super::resource::{Budget, Limits, read_string};
 use super::output::{collect_metadata, cues_as_json, format_output};
 use crate::util::file_source::get_file_source;
 
+mod markup;
 #[cfg(test)]
 mod tests;
 
@@ -167,7 +168,7 @@ fn parse_subtitle_cues(
             if is_vtt && speaker.is_none() {
                 speaker = extract_voice_name(candidate);
             }
-            let cleaned = remove_annotation_tags(candidate, budget)?;
+            let cleaned = markup::remove_annotation_tags(candidate, is_vtt, budget)?;
             if !text.is_empty() {
                 text.push(' ');
             }
@@ -209,30 +210,23 @@ fn parse_caption_range(line: &str) -> Result<Option<(u64, u64)>> {
 }
 
 fn parse_timestamp_ms(value: &str) -> Option<u64> {
-    let normalized = value.replace(',', ".");
-    let mut timestamp_and_ms = normalized.split('.');
-    let hms_part = timestamp_and_ms.next()?;
-    let ms_part = timestamp_and_ms.next().unwrap_or("000");
-    let hms: Vec<u64> = hms_part
-        .split(':')
-        .map(|part| part.parse::<u64>().ok())
-        .collect::<Option<_>>()?;
-    let (hours, minutes, seconds) = match hms.as_slice() {
-        [hours, minutes, seconds] => (*hours, *minutes, *seconds),
-        [minutes, seconds] => (0, *minutes, *seconds),
-        _ => return None,
-    };
-    if minutes > 59 || seconds > 59 {
+    let (hms_part, fraction) = value.split_once(['.', ',']).unwrap_or((value, "0"));
+    if fraction.is_empty() || !fraction.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
-    let mut milliseconds = ms_part.chars().take(3).collect::<String>();
-    while milliseconds.len() < 3 {
-        milliseconds.push('0');
+    let mut fields = hms_part.rsplit(':');
+    let seconds = fields.next()?.parse::<u64>().ok()?;
+    let minutes = fields.next()?.parse::<u64>().ok()?;
+    let hours = fields.next().unwrap_or("0").parse::<u64>().ok()?;
+    if fields.next().is_some() || minutes > 59 || seconds > 59 {
+        return None;
     }
-    if milliseconds.len() > 3 {
-        milliseconds.truncate(3);
-    }
-    let milliseconds = milliseconds.parse::<u64>().ok()?;
+    // Validate all digits above, even those below millisecond precision.
+    let milliseconds = fraction
+        .bytes()
+        .zip([100, 10, 1])
+        .map(|(digit, weight)| u64::from(digit - b'0') * weight)
+        .sum::<u64>();
     hours
         .checked_mul(3600)?
         .checked_add(minutes.checked_mul(60)?)?
@@ -270,21 +264,4 @@ fn extract_voice_name(value: &str) -> Option<String> {
     } else {
         Some(name.to_string())
     }
-}
-
-fn remove_annotation_tags(value: &str, budget: &Budget<'_>) -> Result<String> {
-    let mut output = String::new();
-    let mut in_tag = false;
-    for (index, character) in value.chars().enumerate() {
-        if index % 4096 == 0 {
-            budget.checkpoint()?;
-        }
-        match character {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            _ if !in_tag => output.push(character),
-            _ => {}
-        }
-    }
-    Ok(output)
 }

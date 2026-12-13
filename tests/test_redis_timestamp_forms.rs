@@ -135,7 +135,7 @@ async fn redis_state_store_prunes_by_whole_microseconds() {
     let mut conn = fixture.connection().await.unwrap();
     for (id, started) in [
         ("edge", "2026-01-02T03:04:05.000000500Z"),
-        ("older", "2026-01-02T03:04:04Z"),
+        ("older", "2026-01-02T04:04:04.000000000+01:00"),
     ] {
         let info = format!(
             r#"{{"id":"{id}","flow_name":"f","status":"success","started":"{started}","finished":null,"ctx":{{}},"tasks":{{}}}}"#

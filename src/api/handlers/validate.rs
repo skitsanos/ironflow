@@ -8,9 +8,7 @@ use crate::api::errors::AppError;
 use crate::lua::LuaRuntime;
 
 use super::flow::reject_inline_source_when_disabled;
-use super::helpers::{
-    FLOW_FILE_LOAD_ERROR, decode_base64_source, log_flow_file_load_failure, resolve_flow_path,
-};
+use super::helpers::{FLOW_FILE_LOAD_ERROR, decode_base64_source, log_flow_file_load_failure};
 use super::types::{ValidateFlowRequest, ValidateResponse};
 
 /// POST /flows/validate
@@ -43,10 +41,6 @@ pub async fn validate_flow(
     // has the same trust boundary as execution. Reject before decoding or
     // evaluating any caller-controlled source (IF-061).
     reject_inline_source_when_disabled(&state, source.is_some() || source_base64.is_some())?;
-    let resolved_file = file
-        .as_deref()
-        .map(|file| resolve_flow_path(file, &state))
-        .transpose()?;
     // Validation evaluates a Lua chunk, so a draining replica refuses it
     // like any other new work (IF-220).
     crate::api::refuse_flow_load_while_draining(&state.lifecycle, state.metrics.as_deref())?;
@@ -70,7 +64,10 @@ pub async fn validate_flow(
         )
         .await
     } else {
-        let path = resolved_file.expect("source validation guarantees one resolved file");
+        let file = file.expect("source validation guarantees one file");
+        let (path, flow_load_permit) =
+            super::resolve_admitted_flow_path(file, state.flows_dir.clone(), flow_load_permit)
+                .await?;
         let registry = state.registry.clone();
         let load_path = path.clone();
         match crate::api::supervise_flow_load(

@@ -26,7 +26,7 @@ export interface Metadata {
   target_directory: string;
   packages: Package[];
 }
-interface Options { cargo: string[]; harness: string[]; features: Set<string>; tests: Set<string> }
+interface Options { cargo: string[]; harness: string[]; features: Set<string>; tests: Set<string>; lib: boolean }
 export interface Invocation { selection: string[]; harness: string[] }
 
 // Test binaries that mutate process-global state (environment variables) and
@@ -40,8 +40,13 @@ export function options(args: string[], definitions: Record<string, string[]>): 
   const harness = separator < 0 ? [] : args.slice(separator + 1);
   const pending = cargo.includes("--no-default-features") ? [] : ["default"];
   const tests = new Set<string>();
+  let lib = false;
   const passthrough: string[] = [];
   for (let i = 0; i < cargo.length; i++) {
+    if (cargo[i] === "--lib") {
+      lib = true;
+      continue;
+    }
     if (cargo[i] === "--test") {
       // Named test binaries only; the selection below still comes from metadata.
       if (!cargo[i + 1] || cargo[i + 1].startsWith("-")) throw new Error("--test needs a target name");
@@ -67,26 +72,27 @@ export function options(args: string[], definitions: Record<string, string[]>): 
     features.add(feature);
     pending.push(...(definitions[feature] ?? []).filter(f => !f.includes(":") && !f.includes("/")));
   }
-  return { cargo: passthrough, harness, features, tests };
+  return { cargo: passthrough, harness, features, tests, lib };
 }
 
-// With `tests` given, only those test binaries are selected; a name that is not
-// a test target of the package is an error so a typo cannot silently run nothing.
-export function selections(targets: Target[], features: Set<string>, tests: Set<string> = new Set()): string[][] {
+// Explicit --lib and --test selections are additive. With neither, run everything.
+const libraryKinds = new Set(["lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"]);
+export function selections(targets: Target[], features: Set<string>, tests: Set<string> = new Set(), lib = false): string[][] {
+  if (lib && !targets.some(target => libraryKinds.has(target.kind[0]))) throw new Error("Missing library target");
   for (const name of tests) {
     if (!targets.some(target => target.kind[0] === "test" && target.name === name)) {
       throw new Error(`Unknown test target: ${name}`);
     }
   }
   return targets.flatMap(target => {
-    if (tests.size && (target.kind[0] !== "test" || !tests.has(target.name))) return [];
+    const kind = target.kind[0];
+    if ((tests.size || lib) && !(lib && libraryKinds.has(kind)) && !(kind === "test" && tests.has(target.name))) return [];
     if (target["required-features"]?.some(f => !features.has(f))) {
       console.log(`[rust targets] feature-gated: ${target.name}`);
       return [];
     }
-    const kind = target.kind[0];
     if (kind === "custom-build") return [];
-    if (["lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"].includes(kind)) return [["--lib"]];
+    if (libraryKinds.has(kind)) return [["--lib"]];
     if (["bin", "test", "example", "bench"].includes(kind)) return [[`--${kind}`, target.name]];
     throw new Error(`Unsupported Cargo target kind: ${kind}`);
   });
@@ -217,7 +223,7 @@ async function main(args: string[]): Promise<void> {
   const pkg = metadata.packages.find(p => resolve(p.manifest_path) === join(metadata.workspace_root, "Cargo.toml"));
   if (!pkg || metadata.packages.length !== 1) throw new Error("This runner requires a single-package workspace");
   const config = options(args, pkg.features);
-  const targets = selections(pkg.targets, config.features, config.tests);
+  const targets = selections(pkg.targets, config.features, config.tests, config.lib);
   if (!targets.length) throw new Error("Cargo metadata selected no test targets");
   await runPlan(invocations(targets, config.harness), async invocation => {
     const count = invocation.selection.filter(arg => arg.startsWith("--")).length;

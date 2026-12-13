@@ -43,7 +43,7 @@ Each setting falls back to its environment variable.
 
 - A string input yields one vector; array items that are not strings are embedded as their JSON text. An empty array returns no vectors without a request.
 - Inputs are sent in sequential batches split at `batch_size` inputs or `batch_max_bytes`. A single input larger than `batch_max_bytes` fails the step; text is never truncated, so shorten it with [`ai_chunk`](ai_chunk.md).
-- Connection failures, timeouts and HTTP 408, 429, 500, 502, 503 and 504 are retried per batch with backoff from 500 ms, or after `Retry-After`; a `Retry-After` over 60 seconds fails the step.
+- Connection failures, timeouts (including stalls while reading a successful response body) and HTTP 408, 429, 500, 502, 503 and 504 are retried per batch with backoff from 500 ms, or after `Retry-After`; a `Retry-After` over 60 seconds fails the step. Retries and backoff share the step deadline. Oversized responses and invalid vectors are not retried.
 - Any other error, or a response without exactly one finite vector of consistent dimension per input, fails the step and publishes no vectors.
 - `oauth` caches the client-credentials token per token URL, client and scope until 60 seconds before `expires_in`; without `expires_in` it is not cached.
 - With `oauth`, an HTTP 401 discards the token and repeats the whole request once with a new token.

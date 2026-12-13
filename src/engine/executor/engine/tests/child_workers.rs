@@ -284,6 +284,98 @@ async fn a_cancelled_run_is_not_finalized_until_its_child_worker_stops() {
 }
 
 #[tokio::test]
+async fn detached_refusal_is_reported_before_success_and_releases_capacity() {
+    // Both counters are process-wide. Keep the one-slot test independent
+    // of other child tests and never change their environment.
+    if std::env::var_os("IRONFLOW_TEST_DETACHED_ADMISSION").is_none() {
+        let name = "detached_refusal_is_reported_before_success_and_releases_capacity";
+        let module = module_path!().split_once("::").unwrap().1;
+        let directory = tempfile::tempdir().unwrap();
+        let mut command = tokio::process::Command::new(std::env::current_exe().unwrap());
+        command
+            .arg("--exact")
+            .arg(format!("{module}::{name}"))
+            .env_clear()
+            .env("IRONFLOW_TEST_DETACHED_ADMISSION", "1")
+            .env("IRONFLOW_MAX_LIVE_CHILD_RUNS", "1")
+            .env("IRONFLOW_MAX_DETACHED_SUBWORKFLOWS", "1")
+            .current_dir(directory.path())
+            .kill_on_drop(true);
+        let output = tokio::time::timeout(Duration::from_secs(30), command.output())
+            .await
+            .unwrap()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("1 passed"),
+            "{stdout}\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+
+    let fixture = fixture();
+    let flow = parent_flow(
+        "subworkflow",
+        json!({"flow": "child.lua", "wait": false}),
+        None,
+    );
+    let detached = crate::nodes::composition::subworkflow::detached_subworkflow_semaphore();
+    let occupied = LiveChildRun::admit().unwrap();
+    assert_eq!(detached.available_permits(), 1);
+    // NullStateStore does not list its runs. Use a real catalog to detect
+    // any child record created before the refusal.
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(crate::storage::json_store::JsonStateStore::new(dir.path()));
+    let engine = WorkflowEngine::new(fixture.engine.registry.clone(), store.clone(), None);
+    let refused = engine
+        .start_detached_child(
+            &flow,
+            fixture.ctx.clone(),
+            ExecutionOverlay::default(),
+            ChildLink::for_current_step("subworkflow").unwrap(),
+        )
+        .await;
+    let Err(error) = refused else {
+        panic!("child admitted past the live limit");
+    };
+    assert!(error.is::<crate::engine::executor::LiveChildRunLimit>());
+    assert!(store.list_runs(None).await.unwrap().is_empty());
+
+    let id = fixture
+        .engine
+        .execute(&flow, fixture.ctx.clone())
+        .await
+        .unwrap();
+    let info = fixture.store.get_run_info(&id).await.unwrap();
+    assert_eq!(info.tasks["call"].status, TaskStatus::Failed);
+    assert!(
+        info.tasks["call"]
+            .error
+            .as_ref()
+            .unwrap()
+            .contains("IRONFLOW_MAX_LIVE_CHILD_RUNS")
+    );
+    assert!(!info.ctx.contains_key("subworkflow_async"));
+    assert_eq!(fixture.gate.started.load(Ordering::SeqCst), 0);
+    assert_eq!(detached.available_permits(), 1);
+
+    drop(occupied);
+    let id = fixture
+        .engine
+        .execute(&flow, fixture.ctx.clone())
+        .await
+        .unwrap();
+    let info = fixture.store.get_run_info(&id).await.unwrap();
+    assert_eq!(info.ctx["subworkflow_async"], true);
+    fixture.gate.worker_started().await;
+    assert_eq!(detached.available_permits(), 0);
+    fixture.gate.release();
+    let _returned = detached.acquire().await.unwrap();
+    assert!(LiveChildRun::admit().is_ok());
+}
+
+#[tokio::test]
 async fn a_detached_child_does_not_hold_the_step_that_started_it() {
     let fixture = fixture();
     let flow = parent_flow(

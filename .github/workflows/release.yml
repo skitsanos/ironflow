@@ -13,22 +13,21 @@ permissions:
   contents: read
 
 jobs:
-  # Verify the tag was pushed on the main branch
   guard:
-    name: Verify tag is on main
+    name: Verify stable tag, manifest and main ancestry
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
-      - name: Check tag commit is on main
-        run: |
-          TAG_SHA=$(git rev-list -n 1 ${{ github.ref }})
-          if ! git merge-base --is-ancestor "$TAG_SHA" origin/main; then
-            echo "::error::Tag ${{ github.ref_name }} is not on the main branch. Releases must be tagged on main."
-            exit 1
-          fi
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - name: Verify release tag before building archives
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: bun --no-env-file scripts/tag_container_release.ts --check-tag
 
   build:
     name: Build ${{ matrix.platform.target }}${{ matrix.suffix }}

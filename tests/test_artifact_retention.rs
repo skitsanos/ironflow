@@ -187,6 +187,34 @@ async fn retain(run_dir: &std::path::Path, context: serde_json::Value) {
         .unwrap();
 }
 
+#[cfg(unix)]
+#[test]
+fn invalid_artifact_environment_never_selects_defaults() {
+    use std::os::unix::ffi::OsStrExt;
+    for key in ["IRONFLOW_ARTIFACT_BACKEND", "IRONFLOW_ARTIFACT_S3_PREFIX"] {
+        let dir = tempfile::tempdir().unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_ironflow"))
+            .current_dir(dir.path())
+            .env_clear()
+            .env("IRONFLOW_ARTIFACT_BACKEND", "s3")
+            .env("IRONFLOW_ARTIFACT_S3_BUCKET", "fixture")
+            .env(key, std::ffi::OsStr::from_bytes(&[0xff]))
+            .args([
+                "artifacts",
+                "prune",
+                "--before",
+                "2999-01-01T00:00:00Z",
+                "--confirm-offline",
+                "--store-dir",
+                "runs",
+            ])
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success() && stderr.contains(key), "{stderr}");
+    }
+}
+
 fn prune(
     artifact_dir: &std::path::Path,
     run_dir: &std::path::Path,

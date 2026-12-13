@@ -13,7 +13,7 @@ use anyhow::Result;
 use quick_xml::events::{BytesStart, Event};
 
 use super::super::resource::Budget;
-use super::xml::{XmlDocument, attribute_value, visit_attributes};
+use super::xml::{WordXml, XmlDocument, attribute_value, visit_attributes};
 
 const PART: &str = "word/styles.xml";
 const TOGGLES: [&str; 3] = ["w:b", "w:i", "w:strike"];
@@ -33,11 +33,11 @@ pub(super) fn toggle_index(name: &str) -> Option<usize> {
 pub(super) fn on_off(
     event: &BytesStart<'_>,
     part: &str,
-    version: quick_xml::XmlVersion,
+    scope: WordXml<'_>,
     budget: &mut Budget<'_>,
 ) -> Result<bool> {
     let mut on = true;
-    visit_attributes(event, part, version, budget, |key, value, _| {
+    visit_attributes(event, part, scope, budget, |key, value, _| {
         if key == b"w:val" {
             on = !matches!(value, b"0" | b"false" | b"off");
         }
@@ -116,7 +116,7 @@ pub(in crate::nodes::extract) fn parse_styles<R: BufRead>(
     xml: R,
     budget: &mut Budget<'_>,
 ) -> Result<StyleSheet> {
-    let mut reader = quick_xml::Reader::from_reader(xml);
+    let mut reader = quick_xml::NsReader::from_reader(xml);
     reader.config_mut().check_comments = true;
     let mut buf = Vec::new();
     let mut document = XmlDocument::new(PART);
@@ -129,11 +129,11 @@ pub(in crate::nodes::extract) fn parse_styles<R: BufRead>(
         match document.decode(event, budget)? {
             Event::Start(ref event) => {
                 walk.depth += 1;
-                walk.open(event, document.version(), budget)?;
+                walk.open(event, document.word_xml(reader.resolver()), budget)?;
             }
             Event::Empty(ref event) => {
                 walk.depth += 1;
-                walk.open(event, document.version(), budget)?;
+                walk.open(event, document.word_xml(reader.resolver()), budget)?;
                 walk.close(budget)?;
             }
             Event::End(_) => walk.close(budget)?,
@@ -149,10 +149,10 @@ impl Walk {
     fn open(
         &mut self,
         event: &BytesStart<'_>,
-        version: quick_xml::XmlVersion,
+        scope: WordXml<'_>,
         budget: &mut Budget<'_>,
     ) -> Result<()> {
-        let name = event.name();
+        let name = scope.element(event.name());
         let name = name.as_ref();
         let parent = self.depth.checked_sub(1);
         match name {
@@ -160,12 +160,12 @@ impl Walk {
                 self.container = Some(self.depth);
                 self.in_defaults = name == "w:rPrDefault";
                 if !self.in_defaults {
-                    self.style = read_style(event, version, budget)?;
+                    self.style = read_style(event, scope, budget)?;
                 }
             }
             "w:basedOn" if self.container == parent => {
                 if let Some((_, _, style)) = self.style.as_mut() {
-                    style.based_on = attribute_value(event, b"w:val", PART, version, budget)?;
+                    style.based_on = attribute_value(event, b"w:val", PART, scope, budget)?;
                     let length = style.based_on.as_ref().map_or(0, String::len);
                     budget.charge_output(length as u64, "DOCX retained style references")?;
                 }
@@ -173,7 +173,7 @@ impl Walk {
             "w:rPr" if self.container == parent => self.properties = Some(self.depth),
             _ if self.properties.is_some() && self.properties == parent => {
                 if let Some(index) = toggle_index(name) {
-                    let value = Some(on_off(event, PART, version, budget)?);
+                    let value = Some(on_off(event, PART, scope, budget)?);
                     // A style of a kind that is not retained has no `style`.
                     if self.in_defaults {
                         self.defaults[index] = value;
@@ -233,13 +233,13 @@ impl Walk {
 /// defaults to `paragraph`; table and numbering styles are not retained.
 fn read_style(
     event: &BytesStart<'_>,
-    version: quick_xml::XmlVersion,
+    scope: WordXml<'_>,
     budget: &mut Budget<'_>,
 ) -> Result<Option<(String, bool, Style)>> {
     let mut id = None;
     let mut kind = Some(Kind::Paragraph);
     let mut is_default = false;
-    visit_attributes(event, PART, version, budget, |key, value, budget| {
+    visit_attributes(event, PART, scope, budget, |key, value, budget| {
         match key {
             b"w:styleId" => {
                 budget.charge_output(value.len() as u64, "DOCX retained style ids")?;

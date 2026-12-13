@@ -19,6 +19,8 @@ use ironflow::storage::StateStore as _;
 mod flow_load;
 #[path = "support/scheduler.rs"]
 mod scheduler_support;
+#[path = "scheduler_admission/startup.rs"]
+mod startup;
 
 use scheduler_support::{build_controlled_executor, wait_for_terminal};
 

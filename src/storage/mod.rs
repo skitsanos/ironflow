@@ -3,6 +3,7 @@ pub mod event_store;
 pub mod json_store;
 pub mod lifecycle;
 pub mod null_store;
+mod pruning;
 #[cfg(feature = "redis")]
 mod redis_config;
 #[cfg(feature = "redis")]
@@ -251,37 +252,10 @@ pub trait StateStore: Send + Sync {
     }
 }
 
-/// Prune terminal runs older than `cutoff` by walking bounded newest-first
-/// summary pages instead of loading the entire catalog into memory. Uses
-/// O(page-size) memory. Delete-safe: the keyset cursor is anchored on
-/// `(started, id)`, so removing an already-visited run does not shift the
-/// position of later pages (IF-051).
-pub(crate) async fn prune_before_via_summary_pages(
-    store: &(impl StateStore + ?Sized),
-    cutoff: jiff::Timestamp,
-) -> StorageResult<usize> {
-    let page_size = PageSize::new(256)?;
-    let mut removed = 0;
-    let mut after: Option<RunCursor> = None;
-    loop {
-        let query = RunListQuery::new(None, after, page_size)?;
-        let page = store.list_run_summaries_page(&query).await?;
-        for summary in &page.items {
-            if summary.status.is_terminal() && run_listing::started_before(summary.started, cutoff)
-            {
-                match store.delete_run(&summary.id).await {
-                    Ok(()) => removed += 1,
-                    Err(error) if error.is_not_found() => {}
-                    Err(error) => return Err(error),
-                }
-            }
-        }
-        match page.next {
-            Some(cursor) => after = Some(cursor),
-            None => return Ok(removed),
-        }
-    }
-}
+use pruning::prune_before_via_summary_pages;
+
+#[cfg(test)]
+mod race_tests;
 
 /// Reconcile runs whose execution-owner leases expired after a crash/kill.
 /// Store implementations fence heartbeat, terminalization, and reconciliation

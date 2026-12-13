@@ -34,10 +34,11 @@ pub(super) fn resolve_float_vector_value(
             let number = value.as_f64().ok_or_else(|| {
                 anyhow::anyhow!("{} requires '{}' items to be numbers", node, field)
             })?;
+            let number = number as f32;
             if !number.is_finite() {
                 anyhow::bail!("{} requires '{}' values to be finite numbers", node, field);
             }
-            Ok(number as f32)
+            Ok(number)
         })
         .collect()
 }
@@ -144,6 +145,29 @@ pub(super) fn resolve_vectors_data(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vectors_must_remain_finite_after_narrowing() {
+        use serde_json::json;
+        for value in [1e40, -1e40, f64::from(f32::MAX), 0.125] {
+            let valid = value.abs() <= f64::from(f32::MAX);
+            let data = json!([value]);
+            let vectors = json!([{"key":"v","data":data}]);
+            let ctx = Context::from([("v".into(), data.clone()), ("rows".into(), vectors.clone())]);
+            for cfg in [
+                json!({"query_vector":data}),
+                json!({"query_vector_key":"v"}),
+            ] {
+                assert_eq!(resolve_query_vector(&cfg, &ctx, "query").is_ok(), valid);
+            }
+            for cfg in [
+                json!({"vectors":vectors}),
+                json!({"vectors_source_key":"rows"}),
+            ] {
+                assert_eq!(resolve_vectors_data(&cfg, &ctx, "put").is_ok(), valid);
+            }
+        }
+    }
 
     #[test]
     fn vector_keys_read_from_context_are_not_templates() {

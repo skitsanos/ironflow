@@ -26,7 +26,7 @@ Each vector object has:
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `key` | string | Yes | Vector key |
-| `data` | array of numbers | Yes | Non-empty list of finite numbers, sent as `float32` |
+| `data` | array of numbers | Yes | Non-empty list of numbers that remain finite as `float32` |
 | `metadata` | any JSON value | No | Metadata stored with the vector, usually an object |
 
 ## Context Output

@@ -2,6 +2,8 @@ use std::time::Duration;
 
 use anyhow::{Result, ensure};
 
+use crate::util::provider_http::{ResponseBodyTimeout, bounded_response_text};
+
 use super::response::{parse_ollama_response, parse_openai_response};
 
 /// An embedding failure that records whether the provider answered 401, so
@@ -113,7 +115,13 @@ impl Endpoint<'_> {
                 }
                 .into());
             }
-            let body = crate::util::provider_http::bounded_response_text(response).await?;
+            let body = match bounded_response_text(response).await {
+                Err(error) if error.is::<ResponseBodyTimeout>() && attempt < retries => {
+                    tokio::time::sleep(backoff(attempt)).await;
+                    continue;
+                }
+                result => result?,
+            };
             return if self.api_key.is_some() {
                 parse_openai_response(status, &body)
             } else {

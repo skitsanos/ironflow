@@ -1,16 +1,41 @@
 use std::sync::Arc;
 
 use axum::Json;
-use axum::extract::State;
+use axum::body::Bytes;
+use axum::extract::{FromRequest, Request, State};
 use axum::http::HeaderMap;
+use axum::response::{IntoResponse, Response};
 
 use crate::engine::WorkflowEngine;
 use crate::lua::LuaRuntime;
 
 use super::super::AppState;
 use super::super::errors::AppError;
-use super::helpers::{decode_base64_source, flow_file_load_error, resolve_flow_path};
+use super::helpers::{decode_base64_source, flow_file_load_error};
 use super::types::{RunFlowRequest, RunFlowResponse};
+
+// Inspect the limited, original JSON before serde_json can round a context
+// integer and the rounded value becomes part of an idempotency fingerprint.
+impl<S: Send + Sync> FromRequest<S> for RunFlowRequest {
+    type Rejection = Response;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, Response> {
+        if !super::helpers::has_json_content_type(request.headers()) {
+            return Err(AppError::UnsupportedMediaType(
+                "run request body must use an application/json content type".to_string(),
+            )
+            .into_response());
+        }
+        let body = Bytes::from_request(request, state)
+            .await
+            .map_err(IntoResponse::into_response)?;
+        crate::util::json_integers::check_run_input(&body)
+            .map_err(|message| AppError::BadRequest(message.into()).into_response())?;
+        Json::<Self>::from_bytes(&body)
+            .map(|Json(request)| request)
+            .map_err(IntoResponse::into_response)
+    }
+}
 
 /// POST /flows/run
 #[allow(clippy::expect_used)] // Infallible: source validation guarantees one resolved file.
@@ -18,7 +43,7 @@ use super::types::{RunFlowRequest, RunFlowResponse};
 pub async fn run_flow(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
-    Json(req): Json<RunFlowRequest>,
+    req: RunFlowRequest,
 ) -> Result<Json<RunFlowResponse>, AppError> {
     let RunFlowRequest {
         source,
@@ -79,18 +104,12 @@ pub async fn run_flow(
 
     reject_inline_source_when_disabled(&state, source.is_some() || source_base64.is_some())?;
 
-    // Resolve the confined file path before reserving scarce execution/parser
-    // capacity. The resolved value is reused for loading and `_flow_dir`.
-    let resolved_file = match file.as_deref() {
-        Some(file) => Some(resolve_flow_path(file, &state)?),
-        None => None,
-    };
-
     // Run admission covers the whole expensive lifecycle, including Lua flow
     // evaluation. Acquiring after parsing let rejected requests each allocate
     // a separate bounded-but-large VM before receiving 503.
     let run_permit = crate::api::acquire_run_permit(&state.lifecycle, state.metrics.as_deref())?;
     let flow_load_permit = crate::api::acquire_flow_load_permit(state.metrics.as_deref())?;
+    let mut resolved_file = None;
 
     // Parse off the async runtime so a pathological flow cannot pin a worker
     // thread and stall the whole server (IF-038).
@@ -114,19 +133,21 @@ pub async fn run_flow(
         .await
         .map_err(|e| AppError::BadRequest(format!("Failed to parse flow: {:#}", e)))?
     } else {
-        let path = resolved_file
-            .as_deref()
-            .expect("source validation guarantees one resolved file")
-            .to_string();
+        let file = file.expect("source validation guarantees one file");
+        let (path, flow_load_permit) =
+            super::resolve_admitted_flow_path(file, state.flows_dir.clone(), flow_load_permit)
+                .await?;
         let registry = state.registry.clone();
         let load_path = path.clone();
-        crate::api::supervise_flow_load(
+        let loaded = crate::api::supervise_flow_load(
             flow_load_permit,
             async move { LuaRuntime::load_flow_async(&load_path, &registry).await },
             state.metrics.clone(),
         )
         .await
-        .map_err(|e| flow_file_load_error(&path, &e))?
+        .map_err(|e| flow_file_load_error(&path, &e))?;
+        resolved_file = Some(path);
+        loaded
     };
 
     // The engine refuses the same flow, but as an internal error: report what

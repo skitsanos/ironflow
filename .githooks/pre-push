@@ -20,7 +20,8 @@ fi
 echo "IronFlow develop pre-push: checking incoming pull requests"
 bun run scripts/check_incoming_prs.ts
 
-if [[ -n "$(git status --porcelain)" ]]; then
+worktree_status=$(git status --porcelain --untracked-files=normal)
+if [[ -n "$worktree_status" ]]; then
   echo "Push blocked: the worktree must be clean so the integration gate tests exactly what will be pushed." >&2
   exit 1
 fi
@@ -52,12 +53,24 @@ case "${IRONFLOW_PREPUSH_GATE:-full}" in
     bun --no-env-file scripts/gate_receipt.ts check "$develop_local"
     ;;
   fast)
+    outgoing_tree=$(git rev-parse --verify "$develop_local^{tree}")
+    checkout_tree=$(git rev-parse --verify 'HEAD^{tree}')
+    if [[ "$checkout_tree" != "$outgoing_tree" ]]; then
+      echo "Push blocked: fast checks require the checked-out tree to match the outgoing develop tree." >&2
+      exit 1
+    fi
     echo "IronFlow develop pre-push: IRONFLOW_PREPUSH_GATE=fast; run scripts/integration_gate.sh before merging or releasing"
     cargo fmt --all -- --check
     bun run scripts/issues_registry.ts check
     bun test scripts/tests/*.test.ts
     cargo clippy --all-targets -- -D warnings
     bun --no-env-file scripts/test_rust_targets.ts --test examples --test cli
+    checkout_tree=$(git rev-parse --verify 'HEAD^{tree}')
+    worktree_status=$(git status --porcelain --untracked-files=normal)
+    if [[ "$checkout_tree" != "$outgoing_tree" || -n "$worktree_status" ]]; then
+      echo "Push blocked: the checkout changed during fast validation." >&2
+      exit 1
+    fi
     ;;
   *)
     echo "Push blocked: IRONFLOW_PREPUSH_GATE must be 'full' or 'fast'." >&2

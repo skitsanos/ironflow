@@ -458,6 +458,82 @@ async fn extract_vtt_markdown() {
 }
 
 #[tokio::test]
+async fn extract_srt_keeps_literal_angles_next_to_markup_and_across_lines() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("comparisons.srt");
+    fs::write(
+        &path,
+        "1\n00:00:00,000 --> 00:00:01,000\nTemperature < 5 degrees\na > b\n\n\
+         2\n00:00:01,000 --> 00:00:02,000\n< 5\n\n\
+         3\n00:00:02,000 --> 00:00:03,000\n<i>x</i><<b>y</b> and 3 < 4 > 2\n\
+         <font color=\"red\">end</font> <\n",
+    )
+    .unwrap();
+    let node = NodeRegistry::with_builtins().get("extract_srt").unwrap();
+    let out = node
+        .execute(
+            &serde_json::json!({"path": path, "metadata_key": "meta"}),
+            &Context::new(),
+        )
+        .await
+        .unwrap();
+    let expected = [
+        "Temperature < 5 degrees a > b",
+        "< 5",
+        "x<y and 3 < 4 > 2 end <",
+    ];
+    assert_eq!(out["meta"]["cue_count"], 3);
+    assert_eq!(out["transcript"], expected.join("\n"));
+    let cues = out["cues"].as_array().unwrap();
+    assert_eq!(cues.len(), expected.len());
+    for (cue, text) in cues.iter().zip(expected) {
+        assert_eq!(cue["text"], text);
+    }
+}
+
+#[tokio::test]
+async fn extract_subtitle_fractions_validate_the_entire_timestamp() {
+    let directory = tempfile::tempdir().unwrap();
+    for (name, header, separator, settings, line) in [
+        ("extract_srt", "1\n", ',', "", 2),
+        (
+            "extract_vtt",
+            "WEBVTT\n\n",
+            '.',
+            " align:start position:20%",
+            3,
+        ),
+    ] {
+        let path = directory.path().join(name);
+        let node = NodeRegistry::with_builtins().get(name).unwrap();
+        let config = serde_json::json!({"path": path});
+        for invalid in ["12\u{e9}", "123junk", "123.7", "123,7", ""] {
+            for (start, end) in [(invalid, "000"), ("000", invalid)] {
+                let source = format!(
+                    "{header}00:00:00{separator}{start} --> 00:00:01{separator}{end}{settings}\ntext\n"
+                );
+                fs::write(&path, &source).unwrap();
+                let error = node.execute(&config, &Context::new()).await.unwrap_err();
+                assert!(
+                    error
+                        .to_string()
+                        .contains(&format!("invalid cue timing at line {line}:")),
+                    "{source:?}: {error}"
+                );
+            }
+        }
+        fs::write(
+            &path,
+            format!("{header}00:00:00{separator}1 --> 00:00:01{separator}2345{settings}\ntext\n"),
+        )
+        .unwrap();
+        let out = node.execute(&config, &Context::new()).await.unwrap();
+        assert_eq!(out["cues"][0]["start_ms"], 100);
+        assert_eq!(out["cues"][0]["end_ms"], 1234);
+    }
+}
+
+#[tokio::test]
 async fn extract_srt_text_and_metadata() {
     let path = sample_srt_path();
     let node = NodeRegistry::with_builtins().get("extract_srt").unwrap();

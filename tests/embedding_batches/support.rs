@@ -19,6 +19,7 @@ pub struct Fixture {
     pub reply_call: Option<usize>,
     pub retry_after: Option<&'static str>,
     pub slow: bool,
+    pub stall_body: bool,
     pub streamed: bool,
     /// Raw token-endpoint reply; the default issues a token.
     pub token_reply: Option<(StatusCode, String)>,
@@ -133,6 +134,14 @@ async fn embed(
     }
     if state.slow {
         tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+    }
+    if state.stall_body && state.fail_call.is_none_or(|index| index == call) {
+        use futures_util::{StreamExt, stream};
+
+        // Flush 200 headers and a partial JSON body, but never finish the stream.
+        let first = Ok::<_, std::io::Error>(axum::body::Bytes::from_static(b"{"));
+        let chunks = stream::iter([first]).chain(stream::pending());
+        return Response::new(axum::body::Body::from_stream(chunks));
     }
     if let Some(reply) = state.reply
         && state.reply_call.is_none_or(|index| index == call)

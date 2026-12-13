@@ -8,6 +8,40 @@ mod support;
 use serde_json::{Value, json};
 use support::{ListServer, Page, bucket_of};
 
+#[tokio::test]
+async fn bucket_pages_report_and_accept_a_continuation() {
+    let server = ListServer::start(|q| {
+        let (name,next)=match q.continuation_token.as_deref() {
+            Some("page2")=>("last",""),
+            _=>("first","<ContinuationToken>page2</ContinuationToken>"),
+        };
+        format!("<ListAllMyBucketsResult><Buckets><Bucket><Name>{name}</Name></Bucket></Buckets>{next}</ListAllMyBucketsResult>")
+    }).await;
+    let first = r#"local f=Flow.new("buckets")
+f:step("page",nodes.s3_list_buckets({output_key="listing"}))
+return f"#;
+    let page = server.run(first, &[]).await.context();
+    assert_eq!(page["listing_truncated"], true);
+    assert_eq!(page["listing_next_continuation_token"], "page2");
+    let second = first.replace("{output_key", r#"{continuation_token="page2",output_key"#);
+    let page = server.run(&second, &[]).await.context();
+    assert_eq!(page["listing_buckets"][0]["name"], "last");
+    assert_eq!(page["listing_truncated"], false);
+    let small = server
+        .run(&second, &[("IRONFLOW_MAX_S3_LIST_PAGE_BYTES", "32")])
+        .await
+        .failure();
+    assert!(small.contains("IRONFLOW_MAX_S3_LIST_PAGE_BYTES"), "{small}");
+    let repeat=ListServer::start(|_|"<ListAllMyBucketsResult><ContinuationToken>page2</ContinuationToken></ListAllMyBucketsResult>".into()).await;
+    assert!(
+        repeat
+            .run(&second, &[])
+            .await
+            .failure()
+            .contains("repeated continuation token")
+    );
+}
+
 /// A flow with one `s3_list_objects` step. `parameters` is a JSON object of
 /// strings and numbers, written as literal node parameters.
 fn flow(parameters: Value) -> String {

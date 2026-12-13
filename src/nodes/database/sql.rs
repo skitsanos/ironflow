@@ -154,6 +154,10 @@ impl Node for DbQueryNode {
         let max_result_bytes = optional_u64_config(config, "max_result_bytes", ctx)
             .filter(|limit| *limit > 0)
             .or_else(limits::max_db_result_bytes);
+        anyhow::ensure!(
+            max_result_bytes != Some(1),
+            "db_query exceeded max_result_bytes limit of 1: even an empty array requires 2 bytes"
+        );
 
         let pool = connect(config, ctx).await?;
         let args = bind_params(&params)?;

@@ -49,6 +49,53 @@ fn load_flow_with_dependencies() {
 }
 
 #[test]
+fn depends_on_checks_every_argument_before_appending_to_step_or_guard() {
+    let reg = registry();
+    for builder in [r#"step("result","#, r#"step_if("ctx.ready", "result","#] {
+        let prefix = format!(
+            r#"local flow = Flow.new("deps")
+            flow:step("first", nodes.log({{message = "one"}}))
+            flow:step("second", nodes.log({{message = "two"}}))
+            local step = flow:{builder} nodes.log({{message = "done"}}))
+            "#
+        );
+        for (args, index) in [
+            (r#"{"first", "second"}"#, 1),
+            ("nil", 1),
+            (r#""first", nil"#, 2),
+            (r#""first", 7, "second""#, 2),
+            (r#""first", string.char(255)"#, 2),
+        ] {
+            let source = format!("{prefix}step:depends_on({args})\nreturn flow");
+            let expected = format!("depends_on argument {index}");
+            for error in [
+                LuaRuntime::load_flow_from_string(&source, &reg).unwrap_err(),
+                LuaRuntime::validate_flow_from_string(&source, &reg).unwrap_err(),
+            ] {
+                assert!(format!("{error:#}").contains(&expected), "{error:#}");
+            }
+        }
+        let source = format!(
+            r#"{prefix}
+            pcall(function() step:depends_on("first", nil) end)
+            step:depends_on("second", "first")
+            return flow"#
+        );
+        for flow in [
+            LuaRuntime::load_flow_from_string(&source, &reg).unwrap(),
+            LuaRuntime::validate_flow_from_string(&source, &reg)
+                .unwrap()
+                .flow,
+        ] {
+            assert_eq!(flow.steps[2].dependencies, ["second", "first"]);
+            if builder.starts_with("step_if") {
+                assert_eq!(flow.steps[3].dependencies, ["_if_result"]);
+            }
+        }
+    }
+}
+
+#[test]
 fn load_flow_preserves_source_declaration_order() {
     let reg = registry();
     let source = r#"

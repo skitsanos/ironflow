@@ -68,6 +68,30 @@ fn malformed_ordered_members_are_rejected() {
 }
 
 #[tokio::test]
+async fn redis_prune_rechecks_eligibility() {
+    let Ok(url) = std::env::var("IRONFLOW_REDIS_TEST_URL") else {
+        assert_ne!(
+            std::env::var("IRONFLOW_REDIS_TEST_REQUIRED").as_deref(),
+            Ok("1")
+        );
+        return;
+    };
+    let prefix = format!("ironflow:test:prune:{}:", Uuid::new_v4().simple());
+    let store = RedisStateStore::new(&url, Some(prefix), None)
+        .await
+        .unwrap();
+    crate::storage::race_tests::prune_after_replacement(&store).await;
+    let mut conn = store.conn.clone();
+    let _: usize = redis::cmd("DEL")
+        .arg(store.ordered_catalog_ready_key())
+        .arg(store.ordered_catalog_maintenance_cursor_key())
+        .arg(store.ordered_catalog_maintenance_high_water_key())
+        .query_async(&mut conn)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn stale_catalog_snapshot_is_deferred_after_one_attempt() {
     let Ok(url) = std::env::var("IRONFLOW_REDIS_TEST_URL") else {
         return;

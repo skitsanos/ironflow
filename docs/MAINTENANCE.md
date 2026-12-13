@@ -13,6 +13,12 @@
 
 ## Keep Verification Evidence
 
+Use a disposable database for PostgreSQL fixture tests. Set `DATABASE_URL`
+explicitly for the test process and `IRONFLOW_POSTGRES_TEST_REQUIRED=1` to
+require coverage. Test helpers do not load dotenv files. Use
+`bun --no-env-file` for script entry points so Bun does not supply an
+application database URL on their behalf.
+
 Wait for the checks needed for the operation. For a push, verify the required
 CI on the pushed SHA; for a release, also finish the public artifact checks.
 A push or a successful build alone does not make its outputs disposable.

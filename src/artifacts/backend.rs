@@ -53,13 +53,14 @@ impl ArtifactStore {
 
     /// Select `local` (default) or `s3` from `IRONFLOW_ARTIFACT_BACKEND`.
     pub fn from_env() -> Result<Self> {
-        let local = LocalArtifactStore::new(configured_directory()?)?;
-        let backend = std::env::var(BACKEND_ENV).unwrap_or_else(|_| "local".to_owned());
+        let backend =
+            super::remote_config::optional_env(BACKEND_ENV)?.unwrap_or_else(|| "local".to_owned());
         let remote = match backend.as_str() {
             "local" => None,
             "s3" => Some(S3ArtifactStore::from_env()?),
             _ => bail!("{BACKEND_ENV} must be 'local' or 's3'"),
         };
+        let local = LocalArtifactStore::new(configured_directory()?)?;
         Ok(Self { local, remote })
     }
 

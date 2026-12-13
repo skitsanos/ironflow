@@ -103,9 +103,8 @@ pub(super) async fn do_http_request(
             )
             .await?;
             let metadata = ResponseMetadata::from_response(&response);
-            let should_retry = attempt < status_retries
-                && retry_statuses.contains(&metadata.status)
-                && !metadata.success;
+            let should_retry =
+                attempt < status_retries && retry_statuses.contains(&metadata.status);
             if should_retry {
                 return Ok(RequestAttempt::Retry(metadata.retry_after_secs));
             }

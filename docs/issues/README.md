@@ -6,8 +6,8 @@ priority, area, and title. The registry is generated with
 `bun run scripts/issues_registry.ts generate` and verified with
 `bun run scripts/issues_registry.ts check`.
 
-- Total findings: 316
-- Active findings: 40
+- Total findings: 317
+- Active findings: 1
 
 ## Working agreement
 
@@ -305,42 +305,43 @@ priority, area, and title. The registry is generated with
 | [IF-275](./IF-275.md) | P3 | Resolved | Tests/Timing | Step-timeout and CMap-scan tests bound real work with fixed wall-clock limits |
 | [IF-276](./IF-276.md) | P3 | Resolved | Tests/Timing | Two "nothing else happened" checks wait a fixed time and prove nothing on a slow host |
 | [IF-277](./IF-277.md) | P3 | Resolved | Tests/Timing | The serve-drain test bounds a fresh connection's latency at 1 s and sleeps a fixed 500 ms for the drain |
-| [IF-278](./IF-278.md) | P1 | Open | State retention | JSON and Redis pruning can delete a newer run that reused an eligible ID |
-| [IF-279](./IF-279.md) | P1 | Open | Benchmark tooling | Extraction benchmark recursively deletes a pre-existing work directory |
-| [IF-280](./IF-280.md) | P2 | Open | Engine | Cancelling startup after durable admission can leave a run without a coordinator |
-| [IF-281](./IF-281.md) | P2 | Open | Engine | An expired step can start a node and perform its side effects |
-| [IF-282](./IF-282.md) | P2 | Open | API events | A delete with no recorded admission can fence a newly admitted replacement |
-| [IF-283](./IF-283.md) | P2 | Open | API events | SQL event pagination can apply a cursor to a replacement stream |
-| [IF-284](./IF-284.md) | P2 | Open | File cache | Expiring a stale cache entry can unlink a concurrent refresh |
-| [IF-285](./IF-285.md) | P2 | Open | Workflow composition | A detached subworkflow reports success when live-child admission refuses it |
-| [IF-286](./IF-286.md) | P2 | Open | Flow admission | Flow path resolution blocks async workers before bounded loading |
-| [IF-287](./IF-287.md) | P2 | Open | Lua DSL | Invalid depends_on arguments silently remove ordering constraints |
-| [IF-288](./IF-288.md) | P2 | Open | Lua loading | Per-step conversion does not bound the combined size of loaded configurations |
-| [IF-289](./IF-289.md) | P2 | Open | Request identity | Large integer inputs can round to the same API request fingerprint |
-| [IF-290](./IF-290.md) | P2 | Open | File cache | File cache reads have no byte or regular-file bound |
-| [IF-291](./IF-291.md) | P2 | Open | DOCX extraction | extract_word silently drops paragraphs when the WordprocessingML prefix changes |
-| [IF-292](./IF-292.md) | P2 | Open | PDF extraction | Adjacent PDF text arrays introduce spaces inside words |
-| [IF-293](./IF-293.md) | P2 | Open | Subtitle extraction | SRT markup stripping removes literal comparisons and following text |
-| [IF-294](./IF-294.md) | P2 | Open | LLM responses | A Responses refusal can become successful generated text |
-| [IF-295](./IF-295.md) | P2 | Open | Embeddings | ai_embed skips batch retries when the response body times out |
-| [IF-296](./IF-296.md) | P2 | Open | Integration gate | Cleanup can remove Docker containers the gate never created |
-| [IF-297](./IF-297.md) | P2 | Open | Integration gate | Gate and benchmark can execute stale binaries outside Cargo's target directory |
-| [IF-298](./IF-298.md) | P2 | Open | Repository hooks | Fast pre-push checks can validate a different tree than the develop update |
-| [IF-299](./IF-299.md) | P2 | Open | Release automation | Release archives can be published before the tag is checked against Cargo.toml |
-| [IF-300](./IF-300.md) | P2 | Open | Benchmark tooling | Local extraction benchmarks can publish sample media to a configured S3 backend |
-| [IF-301](./IF-301.md) | P3 | Open | API events | Memory eviction drops stream ownership while retaining the stream's events |
-| [IF-302](./IF-302.md) | P3 | Open | Static files | SPA fallback varies by Accept without telling HTTP caches |
-| [IF-303](./IF-303.md) | P3 | Open | Workflow composition | Reserved subworkflow output names overwrite the child result |
-| [IF-304](./IF-304.md) | P3 | Open | Engine planning | Recovery graph construction still scans every step for each error handler |
-| [IF-305](./IF-305.md) | P3 | Open | Lua validation | An assignment in an uncalled nested function hides an undefined global |
-| [IF-306](./IF-306.md) | P3 | Open | Subtitle extraction | Malformed subtitle fractions can panic or silently accept trailing junk |
-| [IF-307](./IF-307.md) | P3 | Open | MCP | Session idle expiry includes time spent executing a tool |
-| [IF-308](./IF-308.md) | P3 | Open | HTTP | http_request accepts successful retry statuses but never retries them |
-| [IF-309](./IF-309.md) | P3 | Open | Cache nodes | cache_get overwrites the requested value when output_key is cache_hit |
-| [IF-310](./IF-310.md) | P3 | Open | Scheduler | Catch-up warning reports two superseded instants when only one was skipped |
-| [IF-311](./IF-311.md) | P3 | Open | Artifact storage | Invalid UTF-8 silently switches the artifact backend or S3 prefix to its default |
-| [IF-312](./IF-312.md) | P3 | Open | S3 Vectors | A finite input can overflow to infinity when converted to a float32 vector |
-| [IF-313](./IF-313.md) | P3 | Open | S3 | s3_list_buckets silently treats a paginated first response as complete |
-| [IF-314](./IF-314.md) | P3 | Open | Database nodes | db_query accepts an empty result larger than a one-byte limit |
-| [IF-315](./IF-315.md) | P3 | Open | Repository policy | The shell syntax check parses pre-push but skips the integration gate |
-| [IF-316](./IF-316.md) | P3 | Open | CI coverage | Hosted feature tests omit feature-gated library unit tests |
+| [IF-278](./IF-278.md) | P1 | Resolved | State retention | JSON and Redis pruning can delete a newer run that reused an eligible ID |
+| [IF-279](./IF-279.md) | P1 | Resolved | Benchmark tooling | Extraction benchmark recursively deletes a pre-existing work directory |
+| [IF-280](./IF-280.md) | P2 | Resolved | Engine | Cancelling startup after durable admission can leave a run without a coordinator |
+| [IF-281](./IF-281.md) | P2 | Resolved | Engine | An expired step can start a node and perform its side effects |
+| [IF-282](./IF-282.md) | P2 | Resolved | API events | A delete with no recorded admission can fence a newly admitted replacement |
+| [IF-283](./IF-283.md) | P2 | Resolved | API events | SQL event pagination can apply a cursor to a replacement stream |
+| [IF-284](./IF-284.md) | P2 | Resolved | File cache | Expiring a stale cache entry can unlink a concurrent refresh |
+| [IF-285](./IF-285.md) | P2 | Resolved | Workflow composition | A detached subworkflow reports success when live-child admission refuses it |
+| [IF-286](./IF-286.md) | P2 | Resolved | Flow admission | Flow path resolution blocks async workers before bounded loading |
+| [IF-287](./IF-287.md) | P2 | Resolved | Lua DSL | Invalid depends_on arguments silently remove ordering constraints |
+| [IF-288](./IF-288.md) | P2 | Resolved | Lua loading | Per-step conversion does not bound the combined size of loaded configurations |
+| [IF-289](./IF-289.md) | P2 | Resolved | Request identity | Large integer inputs can round to the same API request fingerprint |
+| [IF-290](./IF-290.md) | P2 | Resolved | File cache | File cache reads have no byte or regular-file bound |
+| [IF-291](./IF-291.md) | P2 | Resolved | DOCX extraction | extract_word silently drops paragraphs when the WordprocessingML prefix changes |
+| [IF-292](./IF-292.md) | P2 | Resolved | PDF extraction | Adjacent PDF text arrays introduce spaces inside words |
+| [IF-293](./IF-293.md) | P2 | Resolved | Subtitle extraction | SRT markup stripping removes literal comparisons and following text |
+| [IF-294](./IF-294.md) | P2 | Resolved | LLM responses | A Responses refusal can become successful generated text |
+| [IF-295](./IF-295.md) | P2 | Resolved | Embeddings | ai_embed skips batch retries when the response body times out |
+| [IF-296](./IF-296.md) | P2 | Resolved | Integration gate | Cleanup can remove Docker containers the gate never created |
+| [IF-297](./IF-297.md) | P2 | Resolved | Integration gate | Gate and benchmark can execute stale binaries outside Cargo's target directory |
+| [IF-298](./IF-298.md) | P2 | Resolved | Repository hooks | Fast pre-push checks can validate a different tree than the develop update |
+| [IF-299](./IF-299.md) | P2 | Resolved | Release automation | Release archives can be published before the tag is checked against Cargo.toml |
+| [IF-300](./IF-300.md) | P2 | Resolved | Benchmark tooling | Local extraction benchmarks can publish sample media to a configured S3 backend |
+| [IF-301](./IF-301.md) | P3 | Resolved | API events | Memory eviction drops stream ownership while retaining the stream's events |
+| [IF-302](./IF-302.md) | P3 | Resolved | Static files | SPA fallback varies by Accept without telling HTTP caches |
+| [IF-303](./IF-303.md) | P3 | Resolved | Workflow composition | Reserved subworkflow output names overwrite the child result |
+| [IF-304](./IF-304.md) | P3 | Resolved | Engine planning | Recovery graph construction still scans every step for each error handler |
+| [IF-305](./IF-305.md) | P3 | Resolved | Lua validation | An assignment in an uncalled nested function hides an undefined global |
+| [IF-306](./IF-306.md) | P3 | Resolved | Subtitle extraction | Malformed subtitle fractions can panic or silently accept trailing junk |
+| [IF-307](./IF-307.md) | P3 | Resolved | MCP | Session idle expiry includes time spent executing a tool |
+| [IF-308](./IF-308.md) | P3 | Resolved | HTTP | http_request accepts successful retry statuses but never retries them |
+| [IF-309](./IF-309.md) | P3 | Resolved | Cache nodes | cache_get overwrites the requested value when output_key is cache_hit |
+| [IF-310](./IF-310.md) | P3 | Resolved | Scheduler | Catch-up warning reports two superseded instants when only one was skipped |
+| [IF-311](./IF-311.md) | P3 | Resolved | Artifact storage | Invalid UTF-8 silently switches the artifact backend or S3 prefix to its default |
+| [IF-312](./IF-312.md) | P3 | Resolved | S3 Vectors | A finite input can overflow to infinity when converted to a float32 vector |
+| [IF-313](./IF-313.md) | P3 | Resolved | S3 | s3_list_buckets silently treats a paginated first response as complete |
+| [IF-314](./IF-314.md) | P3 | Resolved | Database nodes | db_query accepts an empty result larger than a one-byte limit |
+| [IF-315](./IF-315.md) | P3 | Resolved | Repository policy | The shell syntax check parses pre-push but skips the integration gate |
+| [IF-316](./IF-316.md) | P3 | Resolved | CI coverage | Hosted feature tests omit feature-gated library unit tests |
+| [IF-317](./IF-317.md) | P2 | Resolved | Test isolation | PostgreSQL test fixtures implicitly select a database from dotenv |

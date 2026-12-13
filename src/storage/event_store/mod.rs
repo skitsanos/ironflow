@@ -132,6 +132,13 @@ pub trait EventStore: Send + Sync {
         self.delete_run(run_id).await
     }
 
+    /// Delete after state removal when no incarnation was recorded or seen.
+    /// An intervening admission wins. Built-in stores also fence an empty
+    /// stream; the compatibility default performs a guarded orphan sweep.
+    async fn delete_unadmitted_run(&self, run_id: &str) -> StorageResult<usize> {
+        self.delete_orphaned_incarnation(run_id, None).await
+    }
+
     /// Remove events whose run state is already absent.
     ///
     /// Unlike [`delete_run`](Self::delete_run), this installs a fence only

@@ -676,7 +676,16 @@ from a clean checkout and refuses to record a receipt unless it finishes on
 the same clean Git tree. A message-only amend preserves the tree. Use a
 dedicated worktree when developing in parallel: these checks do not detect
 temporary edits reverted before the gate ends. Receipts from before this
-start-tree check require a new gate run. Start or advance a candidate with:
+start-tree check require a new gate run.
+
+The gate uses the executables Cargo reports for example validation and TLS
+checks, including when `CARGO_TARGET_DIR` is set. It removes disposable
+containers and anonymous volumes by the IDs Docker recorded for this run,
+never by a predicted container name. For an intermediate push only,
+`IRONFLOW_PREPUSH_GATE=fast` runs formatting, repository policy, Clippy and
+the examples and CLI tests. The clean checkout must match the outgoing
+`develop` tree before and after those checks. Run the full gate before
+merging or releasing. Start or advance a candidate with:
 
 ```bash
 bun run scripts/development_version.ts bump minor  # 1.15.0 -> 1.16.0-dev.1
@@ -685,11 +694,15 @@ bun run scripts/development_version.ts bump next   # 1.16.0-dev.1 -> dev.2
 
 CI runs for relevant pushes and pull requests to `develop` and `main`, with
 optional manual dispatch. Hook-only changes also trigger repository-policy
-tests, including the Codex hook suite and shell syntax checks. Its Linux
+tests, including the Codex hook suite and separate syntax checks for the
+POSIX pre-commit hook, Bash pre-push hook and Bash integration gate. Its Linux
 release build is passed directly to Lua example validation;
 the example job does not wait for macOS or compile a second release binary.
 Default Clippy/tests and combined PostgreSQL/Redis feature checks each share a
 single Linux workspace, avoiding isolated check and per-backend compilations.
+The feature job selects `--lib` alongside the named integration targets in
+`scripts/test_rust_targets.ts` so feature-only unit tests run too. A named
+`--test` selection alone does not include library tests.
 These two Linux validation jobs disable incremental compilation, limit Cargo
 to two concurrent build jobs, and use `line-tables-only` debug information for
 both development and test profiles. This reduces linked test artifact size

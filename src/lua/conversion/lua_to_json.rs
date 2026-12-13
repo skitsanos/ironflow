@@ -4,9 +4,10 @@ use anyhow::{Result, bail};
 use mlua::prelude::*;
 
 use super::path::{json_field_path, positive_index, positive_integer_index};
-use super::{ConversionLimits, OBJECT_METATABLE_REGISTRY_KEY};
+use super::{ConfigBudget, ConversionLimits, OBJECT_METATABLE_REGISTRY_KEY};
 
-pub(super) struct LuaToJsonConverter {
+pub(super) struct LuaToJsonConverter<'a> {
+    pub(super) config_budget: Option<&'a mut ConfigBudget>,
     limits: ConversionLimits,
     nodes: usize,
     active_tables: HashMap<usize, String>,
@@ -14,7 +15,7 @@ pub(super) struct LuaToJsonConverter {
     object_metatable: Option<usize>,
 }
 
-impl LuaToJsonConverter {
+impl LuaToJsonConverter<'_> {
     pub(super) fn new(lua: &Lua, limits: ConversionLimits) -> Self {
         let object_metatable = lua
             .named_registry_value::<LuaTable>(OBJECT_METATABLE_REGISTRY_KEY)
@@ -22,6 +23,7 @@ impl LuaToJsonConverter {
             .map(|table| table.to_pointer() as usize);
 
         Self {
+            config_budget: None,
             limits,
             nodes: 0,
             active_tables: HashMap::new(),
@@ -113,16 +115,16 @@ impl LuaToJsonConverter {
         match marker {
             TableMarker::Array if !object_entries.is_empty() => bail!(
                 "table marked as a JSON array at {path} contains object field {}",
-                object_entries[0].0
+                json_field_path(path, &object_entries[0].0)
             ),
             TableMarker::Object if !array_entries.is_empty() => bail!(
-                "table marked as a JSON object at {path} contains array entry {}",
-                array_entries[0].1
+                "table marked as a JSON object at {path} contains array entry {path}[{}]",
+                array_entries[0].0
             ),
             TableMarker::Auto if !array_entries.is_empty() && !object_entries.is_empty() => bail!(
-                "mixed Lua table at {path} contains both array entry {} and object field {}; use json_array(...) or json_object(...) with a uniform table",
-                array_entries[0].1,
-                object_entries[0].0
+                "mixed Lua table at {path} contains both array entry {path}[{}] and object field {}; use json_array(...) or json_object(...) with a uniform table",
+                array_entries[0].0,
+                json_field_path(path, &object_entries[0].0)
             ),
             _ => {}
         }
@@ -131,16 +133,17 @@ impl LuaToJsonConverter {
             return self.convert_array_entries(array_entries, path, depth);
         }
 
-        object_entries.sort_unstable_by(|left, right| left.1.cmp(&right.1));
+        object_entries.sort_unstable_by(|left, right| left.0.cmp(&right.0));
         let mut object = serde_json::Map::new();
-        for (entry_path, key, value) in object_entries {
+        for (key, value) in object_entries {
+            let entry_path = json_field_path(path, &key);
             object.insert(key, self.convert(&value, &entry_path, depth + 1)?);
         }
         Ok(serde_json::Value::Object(object))
     }
 
     fn collect_entries(
-        &self,
+        &mut self,
         table: &LuaTable,
         path: &str,
     ) -> Result<(Vec<ArrayEntry>, Vec<ObjectEntry>)> {
@@ -153,6 +156,17 @@ impl LuaToJsonConverter {
                 anyhow::anyhow!("failed to inspect Lua table at {path}: {error}")
             })?;
 
+            // Reserve child slots before collecting keys or allocating the JSON
+            // array. Each use of a shared Lua string becomes an owned copy.
+            if let Some(budget) = &mut self.config_budget {
+                budget.charge(size_of::<serde_json::Value>(), path)?;
+                if let LuaValue::String(text) = &value {
+                    budget.charge(text.as_bytes().len(), path)?;
+                }
+                if let LuaValue::String(key) = &key {
+                    budget.charge(size_of::<String>() + key.as_bytes().len(), path)?;
+                }
+            }
             match key {
                 LuaValue::String(key) => {
                     let key = key
@@ -163,15 +177,15 @@ impl LuaToJsonConverter {
                             )
                         })?
                         .to_string();
-                    object_entries.push((json_field_path(path, &key), key, value));
+                    object_entries.push((key, value));
                 }
                 LuaValue::Integer(index) => {
                     let index = positive_integer_index(index, path)?;
-                    array_entries.push((index, format!("{path}[{index}]"), value));
+                    array_entries.push((index, value));
                 }
                 LuaValue::Number(index) => {
                     let index = positive_index(index, path)?;
-                    array_entries.push((index, format!("{path}[{index}]"), value));
+                    array_entries.push((index, value));
                 }
                 unsupported => bail!(
                     "unsupported Lua table key type {} at {path}; JSON keys must be strings or positive array indices",
@@ -190,7 +204,8 @@ impl LuaToJsonConverter {
     ) -> Result<serde_json::Value> {
         entries.sort_unstable_by_key(|entry| entry.0);
         let mut array = Vec::with_capacity(entries.len());
-        for (offset, (index, entry_path, value)) in entries.into_iter().enumerate() {
+        for (offset, (index, value)) in entries.into_iter().enumerate() {
+            let entry_path = format!("{path}[{index}]");
             let expected = offset + 1;
             if index != expected {
                 bail!(
@@ -228,8 +243,8 @@ impl LuaToJsonConverter {
     }
 }
 
-type ArrayEntry = (usize, String, LuaValue);
-type ObjectEntry = (String, String, LuaValue);
+type ArrayEntry = (usize, LuaValue);
+type ObjectEntry = (String, LuaValue);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TableMarker {
@@ -239,49 +254,4 @@ enum TableMarker {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn depth_budget_reports_nested_path() {
-        let lua = Lua::new();
-        let leaf = lua.create_table().unwrap();
-        leaf.set("value", 1).unwrap();
-        let middle = lua.create_table().unwrap();
-        middle.set("child", leaf).unwrap();
-        let root = lua.create_table().unwrap();
-        root.set("child", middle).unwrap();
-
-        let limits = ConversionLimits {
-            max_depth: 1,
-            max_nodes: 100,
-        };
-        let error = LuaToJsonConverter::new(&lua, limits)
-            .convert(&LuaValue::Table(root), "$", 0)
-            .unwrap_err();
-
-        let message = error.to_string();
-        assert!(message.contains("maximum depth 1"), "{message}");
-        assert!(message.contains("$.child.child"), "{message}");
-    }
-
-    #[test]
-    fn node_budget_rejects_large_table_before_collecting_it() {
-        let lua = Lua::new();
-        let table = lua.create_table().unwrap();
-        table.set("first", 1).unwrap();
-        table.set("second", 2).unwrap();
-
-        let limits = ConversionLimits {
-            max_depth: 10,
-            max_nodes: 2,
-        };
-        let error = LuaToJsonConverter::new(&lua, limits)
-            .convert(&LuaValue::Table(table), "$", 0)
-            .unwrap_err();
-
-        let message = error.to_string();
-        assert!(message.contains("maximum node count 2"), "{message}");
-        assert!(message.contains("table at $"), "{message}");
-    }
-}
+mod tests;

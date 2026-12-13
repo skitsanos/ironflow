@@ -3,7 +3,7 @@ use mlua::prelude::*;
 
 use crate::engine::types::{FlowDefinition, RetryConfig, StepDefinition};
 use crate::lua::context_keys::{CONTEXT_KEYS_UNSUPPORTED, parse_context_keys};
-use crate::lua::conversion::lua_table_to_json_at;
+use crate::lua::conversion::ConfigBudget;
 
 /// Most steps one flow may declare and most dependencies one step may list.
 ///
@@ -12,7 +12,11 @@ use crate::lua::conversion::lua_table_to_json_at;
 const MAX_FLOW_STEPS: usize = 10_000;
 
 /// Turn the Lua-built flow table into a `FlowDefinition`.
-pub(super) fn extract_flow(lua: &Lua, flow_table: &LuaTable) -> Result<FlowDefinition> {
+pub(super) fn extract_flow(
+    lua: &Lua,
+    flow_table: &LuaTable,
+    mut budget: ConfigBudget,
+) -> Result<FlowDefinition> {
     let name: String = flow_table
         .get("_name")
         .map_err(|e| anyhow::anyhow!("Flow must have a name: {}", e))?;
@@ -47,7 +51,7 @@ pub(super) fn extract_flow(lua: &Lua, flow_table: &LuaTable) -> Result<FlowDefin
                 name
             );
         }
-        steps.push(extract_step(lua, &step_table, step_name)?);
+        steps.push(extract_step(lua, &step_table, step_name, &mut budget)?);
     }
 
     Ok(FlowDefinition { name, steps })
@@ -79,7 +83,12 @@ fn ensure_declared_step_count(flow_table: &LuaTable, step_count: usize) -> Resul
     }
 }
 
-fn extract_step(lua: &Lua, step_table: &LuaTable, step_name: String) -> Result<StepDefinition> {
+fn extract_step(
+    lua: &Lua,
+    step_table: &LuaTable,
+    step_name: String,
+    budget: &mut ConfigBudget,
+) -> Result<StepDefinition> {
     let node_type: String = step_table.get("node_type")?;
     let max_retries: u32 = step_table.get("max_retries").unwrap_or(0);
     let backoff_s: f64 = step_table.get("backoff_s").unwrap_or(1.0);
@@ -91,21 +100,7 @@ fn extract_step(lua: &Lua, step_table: &LuaTable, step_name: String) -> Result<S
 
     // Extract config (the node config table minus internal keys)
     let config_table: LuaTable = step_table.get("config")?;
-    let config_path = format!("$.steps[{}].config", serde_json::to_string(&step_name)?);
-    let config = lua_table_to_json_at(lua, &config_table, &config_path)?;
-
-    // Inject step name into config for conditional nodes
-    let config = match config {
-        serde_json::Value::Object(mut m) => {
-            m.insert(
-                "_step_name".to_string(),
-                serde_json::Value::String(step_name.clone()),
-            );
-            m.remove("_node_type");
-            serde_json::Value::Object(m)
-        }
-        other => other,
-    };
+    let config = budget.convert_step(lua, config_table, &step_name)?;
 
     // The builder form already rejects non-code steps; the descriptor
     // form (`nodes.log({ context_keys = ... })`) must not pass silently.

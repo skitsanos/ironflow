@@ -74,18 +74,31 @@ function sourceRevision(reference: string): string {
   return revision;
 }
 
-async function main(): Promise<void> {
-  const tag = process.env.RELEASE_TAG ?? "";
+function verifyReleaseTag(tag: string) {
   const version = releaseVersion(tag);
-  const explicitDigest = process.env.SOURCE_DIGEST || undefined;
-  if (explicitDigest) requireDigest(explicitDigest);
-
   const releaseRevision = command(["git", "rev-parse", "--verify", `refs/tags/${tag}^{commit}`])!;
   if (!revisionPattern.test(releaseRevision)) throw new Error("invalid release revision");
-  command(["git", "merge-base", "--is-ancestor", releaseRevision, "origin/main"]);
+  if (Bun.spawnSync(["git", "merge-base", "--is-ancestor", releaseRevision, "origin/main"]).exitCode !== 0) {
+    throw new Error("release tag must be reachable from origin/main");
+  }
   if (manifestVersion(releaseRevision) !== version) {
     throw new Error("Git tag does not match the released Cargo.toml version");
   }
+  return { version, releaseRevision };
+}
+
+async function main(): Promise<void> {
+  const { version, releaseRevision } = verifyReleaseTag(process.env.RELEASE_TAG ?? "");
+  const args = Bun.argv.slice(2);
+  if (args.length === 1 && args[0] === "--check-tag") {
+    if (command(["git", "rev-parse", "--verify", "HEAD"]) !== releaseRevision) {
+      throw new Error("checked-out commit does not match the release tag");
+    }
+    return;
+  }
+  if (args.length) throw new Error("expected no arguments or --check-tag");
+  const explicitDigest = process.env.SOURCE_DIGEST || undefined;
+  if (explicitDigest) requireDigest(explicitDigest);
 
   const source = explicitDigest ? `@${explicitDigest}` : `:sha-${releaseRevision}`;
   const digest = await publishedDigest(`${repositories[0]}${source}`);

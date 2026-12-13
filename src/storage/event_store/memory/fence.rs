@@ -21,28 +21,25 @@ fn fence_bytes(run_id: &str, admitted: Option<&String>) -> usize {
 pub(super) type DeleteGuard<'a> = Option<Option<&'a str>>;
 
 impl MemoryState {
-    /// Whether a retained record rejects `incarnation` for `run_id`.
-    pub(super) fn fences(&self, run_id: &str, incarnation: Option<&str>) -> bool {
-        self.entries.iter().any(|entry| match entry {
-            MemoryEntry::Deleted {
-                run_id: fenced,
-                admitted,
-                ..
-            } if fenced == run_id => incarnation.is_none() || admitted.as_deref() != incarnation,
-            _ => false,
-        })
-    }
-
-    /// The incarnation admitted for `run_id`, if a record names one.
-    pub(super) fn admitted(&self, run_id: &str) -> Option<&str> {
+    /// No record, a closed fence (`Some(None)`), or an admitted publisher.
+    pub(super) fn ownership(&self, run_id: &str) -> Option<Option<&str>> {
         self.entries.iter().find_map(|entry| match entry {
             MemoryEntry::Deleted {
                 run_id: fenced,
                 admitted,
                 ..
-            } if fenced == run_id => admitted.as_deref(),
+            } if fenced == run_id => Some(admitted.as_deref()),
+            MemoryEntry::Event {
+                event,
+                admitted: Some(owner),
+                ..
+            } if event.run_id == run_id => Some(Some(owner.as_ref())),
             _ => None,
         })
+    }
+
+    pub(super) fn admitted(&self, run_id: &str) -> Option<&str> {
+        self.ownership(run_id).flatten()
     }
 
     /// Admit `incarnation` past the closed fence for `run_id`. Returns
@@ -87,6 +84,7 @@ impl MemoryState {
             MemoryEntry::Event {
                 event,
                 retained_bytes,
+                ..
             } if event.run_id == run_id => {
                 removed += 1;
                 removed_bytes = removed_bytes.saturating_add(*retained_bytes);

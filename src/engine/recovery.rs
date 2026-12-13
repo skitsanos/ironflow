@@ -3,7 +3,7 @@ mod phases;
 
 use std::collections::{BTreeSet, HashMap};
 
-use super::types::FlowDefinition;
+use super::types::{FlowDefinition, StepDefinition};
 use options::validate_step_options;
 use phases::topological_phases;
 
@@ -32,7 +32,7 @@ impl ExecutionPlan {
             return Err(errors);
         }
 
-        let graph = build_graph(flow, &recovery_sources);
+        let graph = build_graph(flow.steps.iter(), &steps_by_name);
         let declaration_order: HashMap<String, usize> = flow
             .steps
             .iter()
@@ -144,28 +144,22 @@ fn validate_recovery_handlers(
     (recovery_sources, errors)
 }
 
-fn build_graph(
-    flow: &FlowDefinition,
-    recovery_sources: &HashMap<String, String>,
+fn build_graph<'a>(
+    steps: impl Iterator<Item = &'a StepDefinition>,
+    steps_by_name: &HashMap<&str, &StepDefinition>,
 ) -> HashMap<String, BTreeSet<String>> {
-    let mut graph: HashMap<String, BTreeSet<String>> = flow
-        .steps
-        .iter()
-        .map(|step| (step.name.clone(), BTreeSet::new()))
-        .collect();
-
-    for step in &flow.steps {
+    let mut graph = HashMap::with_capacity(steps_by_name.len());
+    for step in steps {
+        graph.entry(step.name.clone()).or_default();
+        if let Some(handler) = &step.on_error {
+            add_edge(&mut graph, &step.name, handler);
+        }
         for dependency in &step.dependencies {
             add_edge(&mut graph, dependency, &step.name);
-        }
-    }
-
-    for (handler, source) in recovery_sources {
-        add_edge(&mut graph, source, handler);
-
-        for dependent in &flow.steps {
-            if dependent.name != *handler && dependent.dependencies.contains(source) {
-                add_edge(&mut graph, handler, &dependent.name);
+            // Index validated sources once per ordinary edge, not by
+            // scanning the whole flow for every handler (IF-304).
+            if let Some(handler) = &steps_by_name[dependency.as_str()].on_error {
+                add_edge(&mut graph, handler, &step.name);
             }
         }
     }
@@ -186,7 +180,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::engine::types::{RetryConfig, StepDefinition};
+    use crate::engine::types::RetryConfig;
 
     fn step(name: &str, dependencies: &[&str]) -> StepDefinition {
         StepDefinition {
@@ -224,6 +218,33 @@ mod tests {
                 vec!["m_after".to_string()],
             ]
         );
+    }
+
+    #[test]
+    fn sparse_recovery_pairs_visit_each_step_once() {
+        let mut steps = Vec::new();
+        for index in 0..5_000 {
+            let mut source = step(&format!("source{index}"), &[]);
+            let handler = step(&format!("handler{index}"), &[]);
+            source.on_error = Some(handler.name.clone());
+            steps.extend([source, handler]);
+        }
+        let flow = FlowDefinition {
+            name: "sparse".to_string(),
+            steps,
+        };
+        let (index, errors) = index_steps(&flow);
+        assert!(errors.is_empty());
+        let mut visits = 0;
+        let graph = build_graph(flow.steps.iter().inspect(|_| visits += 1), &index);
+        assert_eq!(visits, 10_000);
+        assert_eq!(graph.values().map(BTreeSet::len).sum::<usize>(), 5_000);
+        let plan = ExecutionPlan::build(&flow).unwrap();
+        assert_eq!(plan.phases.len(), 2);
+        for (index, pair) in flow.steps.as_chunks::<2>().0.iter().enumerate() {
+            assert_eq!(plan.phases[0][index], pair[0].name);
+            assert_eq!(plan.phases[1][index], pair[1].name);
+        }
     }
 
     #[test]

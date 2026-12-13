@@ -1,8 +1,47 @@
+use std::borrow::Cow;
+
 use anyhow::Result;
 use quick_xml::events::{BytesStart, Event};
+use quick_xml::name::{LocalName, NamespaceResolver, QName, ResolveResult};
 
 use super::super::resource::Budget;
 use crate::util::xml::{Decoder, attribute_value as decode_attribute};
+
+/// Bind the parser's internal names to the namespaces in scope for one event.
+/// Default namespaces apply to elements, never to unprefixed attributes.
+#[derive(Clone, Copy)]
+pub(in crate::nodes::extract) struct WordXml<'a> {
+    resolver: &'a NamespaceResolver,
+    version: quick_xml::XmlVersion,
+}
+
+impl WordXml<'_> {
+    pub(in crate::nodes::extract) fn element<'n>(self, name: QName<'n>) -> Cow<'n, str> {
+        canonical_name(name, self.resolver.resolve_element(name))
+    }
+}
+
+fn canonical_name<'n>(
+    name: QName<'n>,
+    (namespace, local): (ResolveResult<'_>, LocalName<'n>),
+) -> Cow<'n, str> {
+    let ResolveResult::Bound(uri) = namespace else {
+        return Cow::Borrowed("");
+    };
+    let prefix = match uri.as_ref() {
+        "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+        | "http://purl.oclc.org/ooxml/wordprocessingml/main" => "w:",
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        | "http://purl.oclc.org/ooxml/officeDocument/relationships" => "r:",
+        "http://schemas.openxmlformats.org/markup-compatibility/2006" => "mc:",
+        _ => return Cow::Borrowed(""),
+    };
+    if name.0.starts_with(prefix) {
+        Cow::Borrowed(name.0)
+    } else {
+        Cow::Owned(format!("{prefix}{}", local.as_ref()))
+    }
+}
 
 pub(in crate::nodes::extract) struct XmlDocument {
     depth: u64,
@@ -25,6 +64,16 @@ impl XmlDocument {
         self.decoder.version
     }
 
+    pub(in crate::nodes::extract) fn word_xml<'a>(
+        &self,
+        resolver: &'a NamespaceResolver,
+    ) -> WordXml<'a> {
+        WordXml {
+            resolver,
+            version: self.version(),
+        }
+    }
+
     pub(in crate::nodes::extract) fn decode<'a>(
         &mut self,
         event: Event<'a>,
@@ -39,7 +88,7 @@ impl XmlDocument {
     fn observe(&mut self, event: &Event<'_>, budget: &mut Budget<'_>) -> Result<()> {
         match event {
             Event::Start(start) => {
-                visit_attributes(start, self.part, self.version(), budget, |_, _, _| Ok(()))?;
+                visit_raw_attributes(start, self.part, self.version(), budget, |_, _, _| Ok(()))?;
                 if self.depth == 0 {
                     self.observe_root()?;
                 }
@@ -48,7 +97,7 @@ impl XmlDocument {
                 })?;
             }
             Event::Empty(start) => {
-                visit_attributes(start, self.part, self.version(), budget, |_, _, _| Ok(()))?;
+                visit_raw_attributes(start, self.part, self.version(), budget, |_, _, _| Ok(()))?;
                 if self.depth == 0 {
                     self.observe_root()?;
                 }
@@ -112,12 +161,12 @@ impl XmlDocument {
     }
 }
 
-pub(in crate::nodes::extract) fn visit_attributes(
+pub(super) fn visit_raw_attributes(
     event: &BytesStart<'_>,
     part: &str,
     version: quick_xml::XmlVersion,
     budget: &mut Budget<'_>,
-    mut visit: impl FnMut(&[u8], &[u8], &mut Budget<'_>) -> Result<()>,
+    mut visit: impl FnMut(QName<'_>, &[u8], &mut Budget<'_>) -> Result<()>,
 ) -> Result<()> {
     for attribute in event.attributes() {
         budget.charge_item("DOCX XML attributes")?;
@@ -127,20 +176,33 @@ pub(in crate::nodes::extract) fn visit_attributes(
         let value = decode_attribute(&attribute, version, |bytes| {
             budget.admit_output(bytes, "DOCX XML attribute decoding")
         })?;
-        visit(attribute.key.as_ref().as_bytes(), value.as_bytes(), budget)?;
+        visit(attribute.key, value.as_bytes(), budget)?;
     }
     Ok(())
+}
+
+pub(in crate::nodes::extract) fn visit_attributes(
+    event: &BytesStart<'_>,
+    part: &str,
+    xml: WordXml<'_>,
+    budget: &mut Budget<'_>,
+    mut visit: impl FnMut(&[u8], &[u8], &mut Budget<'_>) -> Result<()>,
+) -> Result<()> {
+    visit_raw_attributes(event, part, xml.version, budget, |key, value, budget| {
+        let name = canonical_name(key, xml.resolver.resolve_attribute(key));
+        visit(name.as_bytes(), value, budget)
+    })
 }
 
 pub(super) fn attribute_value(
     event: &BytesStart<'_>,
     name: &[u8],
     part: &str,
-    version: quick_xml::XmlVersion,
+    xml: WordXml<'_>,
     budget: &mut Budget<'_>,
 ) -> Result<Option<String>> {
     let mut value = None;
-    visit_attributes(event, part, version, budget, |key, raw, _| {
+    visit_attributes(event, part, xml, budget, |key, raw, _| {
         if key == name {
             value = Some(String::from_utf8_lossy(raw).to_string());
         }

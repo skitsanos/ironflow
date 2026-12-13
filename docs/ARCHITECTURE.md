@@ -81,9 +81,13 @@ The core execution engine responsible for:
 
 #### Run lifecycle and cancellation
 
-`WorkflowEngine::start()` validates and initializes a durable `Pending` run,
-then returns a `RunHandle` backed by a detached coordinator. `execute()` is the
-compatibility wrapper that starts the run and waits for the handle.
+`WorkflowEngine::start()` validates and initializes a durable `Pending` run.
+Once initialization reports success, the engine spawns the coordinator and
+returns its `RunHandle` without another await. The coordinator renews the lease
+while opening the event stream and recording any admission warning, before it
+starts tasks. An HTTP disconnect or scheduler timeout during event admission
+therefore leaves a supervised run with its capacity still reserved (IF-280).
+`execute()` starts the run and waits for the handle.
 
 - Dropping a `RunHandle` or a future waiting on it detaches the waiter; it does
   not abandon or cancel the workflow.
@@ -424,7 +428,11 @@ three text forms in any column, with `Z` or a numeric offset. Nothing is
 ordered by timestamp text except the one-time backfill of SQL event rows
 written before publication sequences existed; every other order uses the
 microsecond integer or a sequence, and `prune_before` compares the same
-microsecond integer in every store (IF-232). SQL and Redis lease deadlines are stamped
+microsecond integer in every store (IF-232). JSON and Redis walk bounded
+summary pages, then check eligibility again during deletion. JSON reads the
+current record under the deletion lock. Redis requires a terminal status and
+the exact start instant that passed the cutoff. Neither counts a skipped
+candidate as a deletion (IF-278). SQL and Redis lease deadlines are stamped
 and compared with the store's clock, not a replica's; the single-host JSON
 store uses the process clock.
 
@@ -687,12 +695,17 @@ returns `StorageErrorKind::NotFound`.
   heap estimate including string allocations and deque capacity. Oldest-first
   eviction applies when either bound is exceeded; an individually oversized
   event is rejected, and a cursor or fence that has been evicted is no longer
-  available.
+  available. Each admitted event retains its publisher identity within that
+  byte budget. Evicting the original admission record cannot expose retained
+  events to an older run's delayed deletion (IF-301).
 - **SqlEventStore** — SQLite/Postgres-backed event replay for shared API
   deployments. Each publication receives a transactionally allocated,
   per-run monotonic sequence; replay resolves the opaque event ID to that
   sequence and event identity is scoped by `(run_id, id)`, so two runs may use
-  the same opaque ID. Migration adds the nullable sequence column and repairs
+  the same opaque ID. Cursor resolution and the bounded page read share a
+  SQLite snapshot or a PostgreSQL repeatable-read transaction, so reuse of
+  a run ID cannot move the cursor into a replacement stream (IF-283).
+  Migration adds the nullable sequence column and repairs
   legacy rows in 256-row transaction batches, ordered by the former
   `(timestamp, id)` contract. A partial `(run_id, timestamp, id)` index bounds
   the remaining-null probe, and repair also runs before publish/read. A unique
@@ -845,8 +858,9 @@ report it from the transaction or script that removes the run, and
 For a state store that reports nothing (JSON, a third-party store, a run
 created before the upgrade) the coordinator uses the admitted incarnation it
 read before the state delete; the same read guards the sweep of orphaned
-events when state is already absent. With neither value the event delete is
-unconditional, as before.
+events when state is already absent. If neither source names an owner, the
+delete is conditional on the stream still having no admitted incarnation.
+An intervening admission keeps its events and may continue publishing (IF-282).
 
 Admission is attempted up to three times, each attempt bounded to one
 second, with pauses of 50 ms and 200 ms, before the run's first task starts. A run whose
@@ -1223,6 +1237,14 @@ Features:
 - Exactly one source field required per request (mutual exclusion enforced)
 - Base64 flow source support (`source_base64`) for escaping-free submission
 - Configurable request body size limit (default 1 MB, `--max-body` flag)
+- Run and webhook JSON bodies reject integer literals outside
+  `-9223372036854775808..=18446744073709551615` with `400 bad_request` before
+  decoding or idempotency lookup. CLI `run --context` applies the same check.
+  Quote larger IDs as strings. Fractional and exponent notation still denote
+  floating-point values.
+- File-based runs, validation, webhooks and scheduled starts reserve a flow-load
+  slot before resolving the file. The blocking resolver passes that slot to the
+  Lua loader; cancellation cannot release it while resolution is in progress.
 - API key authentication for non-loopback servers via `IRONFLOW_API_KEY`
 - Bounded operator metrics via `IRONFLOW_METRICS_ENABLED` / `metrics_enabled`;
   fixed vocabularies prohibit caller-controlled labels, and recording remains
@@ -1236,7 +1258,8 @@ Features:
 - Static routing is an outer fallback rather than an API route. Explicit API
   routes retain method and authentication behavior, reserved API prefixes are
   denied by the fallback, and SPA fallback is limited to extensionless
-  `GET`/`HEAD` requests that explicitly accept HTML.
+  `GET`/`HEAD` requests that explicitly accept HTML. For an eligible missing
+  route, both the fallback index and the non-HTML 404 carry `Vary: Accept`.
 - Typed storage-error mapping with generic, correlated internal-error responses
 - Lua instruction, wall-clock, memory, and GC controls via `IRONFLOW_LUA_*` limits
 
@@ -1248,8 +1271,9 @@ Features:
 3. Lua script calls step()/depends_on() → builds FlowDefinition
 4. Engine validates: duplicate names, unknown nodes, dependencies, dedicated
    recovery targets, and cycles in the combined normal/recovery graph
-5. Topological sort of normal and recovery edges → execution phases, in
-   one pass over the steps and edges (IF-215)
+5. For each dependency, look up its source's handler in the step index and
+   add the handler-before-dependent edge without rescanning the flow (IF-304).
+   Topologically sort normal and recovery edges into execution phases (IF-215).
 6. For each phase, preserve flow declaration order and capture one immutable
    phase-start context snapshot
 7. Run ready tasks concurrently:
@@ -1661,8 +1685,11 @@ running under the same OS identity from mutating the leased inode.
   incomplete bytes is an error, not clean transport completion. Actual operation
   cancellation still invalidates the session and cleans up its process.
 
-The deadline is an execution budget: task-state/event persistence required to
-record the result is not forcibly interrupted by it. Cancellation cannot undo
+The deadline is an execution budget. Recording the running state and publishing
+`TaskStarted` consume that budget. If it has expired by then, the engine records
+a timeout without polling the node, including on retries. It also rejects a
+result returned after expiry (IF-281). Task-state/event persistence required to
+record the result is not forcibly interrupted. Cancellation cannot undo
 an external side effect that already completed. Non-Unix descendant-tree
 cleanup requires platform-specific job control and currently guarantees only
 the direct child;

@@ -1,6 +1,6 @@
 # `s3_list_buckets`
 
-List the buckets visible to the current credentials.
+List one page of buckets visible to the current credentials.
 
 ## Parameters
 
@@ -9,13 +9,16 @@ List the buckets visible to the current credentials.
 | `region` | string | No | env `S3_REGION`, `AWS_REGION`, `AWS_DEFAULT_REGION` | Region override. |
 | `endpoint_url` | string | No | env `AWS_ENDPOINT_URL` | Endpoint of an S3-compatible service. |
 | `force_path_style` | boolean | No | env `AWS_S3_FORCE_PATH_STYLE`, else `false` | Use path-style bucket addressing. |
+| `continuation_token` | string | No | First page | Token returned by the preceding page. |
 | `output_key` | string | No | `"s3"` | Prefix for the context output keys. |
 
 ## Context Output
 
 | Key | Type | Description |
 |-----|------|-------------|
-| `{output_key}_count` | number | Number of buckets. |
+| `{output_key}_count` | number | Buckets on this page. |
+| `{output_key}_truncated` | boolean | Another page exists. |
+| `{output_key}_next_continuation_token` | string | Pass as `continuation_token` for the next page. Empty on the final page. A repeated input token fails the step. |
 | `{output_key}_buckets` | array | Bucket entries; see Output Shape. |
 | `{output_key}_success` | boolean | `true` on success. |
 

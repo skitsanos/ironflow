@@ -442,6 +442,45 @@ async fn queued_actions_expire_without_sending_or_invalidating_the_session() {
 }
 
 #[tokio::test]
+async fn idle_ttl_excludes_active_tool_time_and_restarts_after_success() {
+    use tokio::time::{Duration, advance, pause, resume};
+
+    let temp = tempfile::tempdir().unwrap();
+    let node = NodeRegistry::with_builtins().get("mcp_client").unwrap();
+    let ctx = empty_context();
+    let init = initialize_config(&temp.path().join("trace"), "normal", "init");
+    let session = node.execute(&init, &ctx).await.unwrap()["init_session"].clone();
+    let ttl = Duration::from_secs(ironflow::util::limits::mcp_session_ttl_secs());
+    let request = json!({
+        "action": "call_tool", "session": session, "tool_name": "echo",
+        "arguments": {"query": "active"}, "timeout": ttl.as_secs_f64() + 30.0
+    });
+
+    // Hold the admitted call at its first wait, without racing the server's reply.
+    pause();
+    let call = node.execute(&request, &ctx);
+    tokio::pin!(call);
+    assert!(futures_util::poll!(&mut call).is_pending());
+    advance(ttl + Duration::from_secs(1)).await;
+    let other = json!({"action": "list_tools", "session": "other"});
+    let error = node.execute(&other, &ctx).await.unwrap_err();
+    assert!(error.to_string().contains("unknown or expired session"));
+    resume();
+    assert_eq!(call.await.unwrap()["mcp_tool_text"], "Echo: active");
+
+    let list = json!({"action": "list_tools", "session": session});
+    assert_eq!(
+        node.execute(&list, &ctx).await.unwrap()["mcp_tool_count"],
+        2
+    );
+    pause();
+    advance(ttl).await;
+    resume();
+    let error = node.execute(&list, &ctx).await.unwrap_err();
+    assert!(error.to_string().contains("unknown or expired session"));
+}
+
+#[tokio::test]
 async fn session_actions_require_an_opaque_handle() {
     let node = NodeRegistry::with_builtins().get("mcp_client").unwrap();
     let error = node

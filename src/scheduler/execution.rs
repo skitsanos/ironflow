@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 
-use crate::api::handlers::resolve_flow_path_in;
+use crate::api::handlers::resolve_admitted_flow_path;
 use crate::engine::WorkflowEngine;
 use crate::lua::LuaRuntime;
 use crate::nodes::NodeRegistry;
@@ -129,8 +129,6 @@ impl ScheduleExecutor for FlowExecutor {
         if !self.lifecycle.is_ready() {
             return Ok(draining());
         }
-        let path = resolve_flow_path_in(schedule.flow(), self.flows_dir.as_deref())
-            .map_err(|error| format!("{error:?}"))?;
 
         // Schedules sharing a tick queue for the load limit instead of failing
         // fast like API requests. A wait that expires has parsed nothing and
@@ -171,6 +169,14 @@ impl ScheduleExecutor for FlowExecutor {
                 }
                 Err(error) => return Err(format!("{error:?}")),
             };
+
+        let (path, flow_load_permit) = resolve_admitted_flow_path(
+            schedule.flow().to_owned(),
+            self.flows_dir.clone(),
+            flow_load_permit,
+        )
+        .await
+        .map_err(|error| format!("{error:?}"))?;
 
         // Parse off the async runtime so a pathological flow cannot pin a
         // worker thread and stall the server (IF-038). The error can echo

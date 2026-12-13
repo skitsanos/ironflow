@@ -3,7 +3,7 @@ use std::io::BufRead;
 
 use anyhow::Result;
 
-use super::super::docx_parser::{XmlDocument, visit_attributes};
+use super::super::docx_parser::{WordXml, XmlDocument, visit_attributes};
 use super::super::resource::Budget;
 
 #[derive(serde::Serialize, Default)]
@@ -63,7 +63,7 @@ fn parse_comments<R: BufRead>(xml: R, budget: &mut Budget<'_>) -> Result<Vec<Doc
     use quick_xml::events::Event;
 
     let mut comments = Vec::new();
-    let mut reader = quick_xml::Reader::from_reader(xml);
+    let mut reader = quick_xml::NsReader::from_reader(xml);
     reader.config_mut().check_comments = true;
     let mut buf = Vec::new();
     let mut current = None;
@@ -75,17 +75,18 @@ fn parse_comments<R: BufRead>(xml: R, budget: &mut Budget<'_>) -> Result<Vec<Doc
             .read_event_into(&mut buf)
             .map_err(|error| anyhow::anyhow!("extract_word: invalid word/comments.xml: {error}"))?;
         let event = document.decode(event, budget)?;
+        let scope = document.word_xml(reader.resolver());
         let is_empty = matches!(&event, Event::Empty(_));
         match event {
             Event::Start(ref event) | Event::Empty(ref event) => {
-                let name = event.name().as_ref().to_string();
+                let name = scope.element(event.name());
                 if name == "w:comment" {
                     if current.is_some() {
                         anyhow::bail!(
                             "extract_word: nested comments are invalid in word/comments.xml"
                         );
                     }
-                    let comment = parse_comment(event, document.version(), budget)?;
+                    let comment = parse_comment(event, scope, budget)?;
                     if is_empty {
                         budget.charge_item("DOCX comments")?;
                         comments.push(comment);
@@ -102,7 +103,7 @@ fn parse_comments<R: BufRead>(xml: R, budget: &mut Budget<'_>) -> Result<Vec<Doc
                 }
             }
             Event::End(ref event) => {
-                let name = event.name().as_ref().to_string();
+                let name = scope.element(event.name());
                 if name == "w:t" {
                     in_text = false;
                 } else if name == "w:p" {
@@ -129,14 +130,14 @@ fn parse_comments<R: BufRead>(xml: R, budget: &mut Budget<'_>) -> Result<Vec<Doc
 
 fn parse_comment(
     event: &quick_xml::events::BytesStart<'_>,
-    version: quick_xml::XmlVersion,
+    scope: WordXml<'_>,
     budget: &mut Budget<'_>,
 ) -> Result<DocxComment> {
     let mut comment = DocxComment::default();
     visit_attributes(
         event,
         "word/comments.xml",
-        version,
+        scope,
         budget,
         |key, raw, budget| {
             let value = String::from_utf8_lossy(raw).to_string();
