@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import type { FileSink } from "bun";
 import { hostname, platform, arch, cpus, totalmem } from "node:os";
-import { mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 
 export interface TimeMetrics {
@@ -276,10 +276,11 @@ async function main() {
   await mkdir(dirname(options.output), { recursive: true });
   const machine = await machineMetadata(root, worker);
   const runRoot = await mkdtemp(`${options.output}.work-`);
+  const report = join(runRoot, "report.jsonl");
   let output: FileSink | undefined;
   let batchNumber = 0;
   try {
-    output = Bun.file(options.output).writer();
+    output = Bun.file(report).writer({ mode: 0o600 });
     for (const concurrency of options.concurrency) {
       for (let repetition = 1; repetition <= options.repetitions; repetition++) {
         for (const source of sources) {
@@ -315,6 +316,10 @@ async function main() {
         }
       }
     }
+    const completed = output;
+    output = undefined;
+    await completed.end();
+    await rename(report, options.output);
   } finally {
     try {
       await output?.end();

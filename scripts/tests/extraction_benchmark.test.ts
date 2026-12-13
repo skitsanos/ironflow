@@ -25,6 +25,8 @@ describe("extraction benchmark", () => {
     const root = await mkdtemp(resolve(tmpdir(), "ironflow-bench-"));
     try {
       const output = resolve(root, "local.jsonl");
+      const previous = '{"previous":true}\n'.repeat(1024);
+      await Bun.write(output, previous);
       const target = resolve(root, "custom");
       const worker = resolve(target, "release/examples/extraction_benchmark_worker");
       await mkdir(resolve(target, "release/examples"), { recursive: true });
@@ -38,7 +40,7 @@ test "$IRONFLOW_ARTIFACT_BACKEND" = local
 mkdir -p "$IRONFLOW_ARTIFACT_DIR"
 echo "$IRONFLOW_ARTIFACT_DIR" >> "$CARGO_TARGET_DIR/slots"
 case "$IRONFLOW_ARTIFACT_DIR" in
-  */0) if [ "$FAIL_SLOT" = yes ]; then exit 9; fi ;;
+  */00001-*/0) if [ "$FAIL_SLOT" = yes ]; then exit 9; fi ;;
   */1) sleep 0.1; touch "$IRONFLOW_ARTIFACT_DIR/done"; touch "$CARGO_TARGET_DIR/settled" ;;
 esac
 echo '{"worker":"custom"}'
@@ -56,12 +58,20 @@ echo '{"worker":"custom"}'
         expect(await Bun.file(resolve(target, "settled")).exists()).toBe(true);
       };
       await launch("yes");
+      expect(await Bun.file(output).text()).toBe(previous);
+      const checkOutput = async () => {
+        const rows = (await Bun.file(output).text()).trim().split("\n").map(line => JSON.parse(line));
+        expect(rows.map(row => [row.batch_id, row.slot])).toEqual([
+          ["00000-2-1", 0], ["00000-2-1", 1], ["00001-2-1", 0], ["00001-2-1", 1],
+        ]);
+      };
       await Promise.all([launch("no"), launch("no")]);
+      await checkOutput();
       const slots = (await Bun.file(resolve(target, "slots")).text()).trim().split("\n");
       expect(new Set(slots.map(path => resolve(path, "../.."))).size).toBe(3);
       expect((await readdir(root)).filter(f => f.startsWith("local.jsonl.work-"))).toEqual([]);
       await launch("no");
-      expect((await Bun.file(output).text()).trim().split("\n")).toHaveLength(4);
+      await checkOutput();
     } finally {
       await rm(root, { recursive: true, force: true });
     }
