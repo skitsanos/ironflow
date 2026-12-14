@@ -116,9 +116,10 @@ validation failure. Invalid embedded syntax and function handlers that capture
 outer locals are always rejected.
 
 For the submitted flow, validation also warns when a `template_render`
-placeholder appears to read an `http_get` output from the wrong response
+placeholder appears to read an HTTP request output from the wrong response
 mode, uses `prefix.data` or `prefix.artifact`, or reads the output before its
-producer phase has completed. Other node outputs and dynamic Lua reads are
+producer phase has completed. This covers `http_request`, `http_get`,
+`http_post`, `http_put` and `http_delete`. Other node outputs and dynamic Lua reads are
 not inferred. An unrelated key may come from caller context and is not a
 validation error. Use repeatable `--context-key KEY` when a caller supplies
 a top-level key that overlaps with one of these checks.
@@ -210,8 +211,10 @@ version's output contract, including defaults, output key patterns for each
 response mode on success, and an executable Lua example. Replace
 `{output_key}` in each pattern with the configured prefix (default: `http`).
 The example expects an initial context key `url` and passes the response to
-a dependent step. Currently, only `http_get` has a describable contract;
-`ironflow nodes` still lists all registered nodes.
+a dependent step. The same contract is available for `http_request` (GET
+by default), `http_post`, `http_put` and `http_delete`. The examples send
+the selected method, so use a test endpoint. `ironflow nodes` still lists
+all registered nodes.
 
 ```bash
 ironflow nodes describe http_get --format json | jq -r .example > flow.lua

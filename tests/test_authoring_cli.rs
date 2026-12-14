@@ -6,6 +6,13 @@ use serde_json::{Value, json};
 use tokio::process::Command;
 
 const EXAMPLE: &str = include_str!("../src/nodes/http/http_get_context.lua");
+const HTTP_NODES: [(&str, &str); 5] = [
+    ("http_get", "GET"),
+    ("http_post", "POST"),
+    ("http_put", "PUT"),
+    ("http_delete", "DELETE"),
+    ("http_request", "GET"),
+];
 
 async fn cli(dir: &Path, args: &[&str]) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_ironflow"));
@@ -51,9 +58,15 @@ async fn validate(dir: &Path, success: bool, expected: Option<&str>, extra: &[&s
 
 #[tokio::test]
 async fn validation_reports_http_key_and_phase_mistakes_but_allows_caller_input() {
+    for (node, _) in HTTP_NODES {
+        check_validation(&EXAMPLE.replace("http_get", node)).await;
+    }
+}
+
+async fn check_validation(example: &str) {
     let dir = tempfile::tempdir().unwrap();
-    let no_edge = EXAMPLE.replace(":depends_on(\"fetch\")", "");
-    let wrong_key = EXAMPLE.replace("ctx.invoice_data", "ctx.invoice.data");
+    let no_edge = example.replace(":depends_on(\"fetch\")", "");
+    let wrong_key = example.replace("ctx.invoice_data", "ctx.invoice.data");
     for (source, code) in [
         (wrong_key.clone(), Some("http_output_key_mismatch")),
         (no_edge.clone(), Some("context_read_before_http_output")),
@@ -62,11 +75,11 @@ async fn validation_reports_http_key_and_phase_mistakes_but_allows_caller_input(
             Some("http_output_key_mismatch"),
         ),
         (
-            EXAMPLE.replace("inline", "artifact"),
+            example.replace("inline", "artifact"),
             Some("http_output_mode_mismatch"),
         ),
         (no_edge.replace("ctx.invoice_data", "ctx.supplied"), None),
-        (EXAMPLE.to_owned(), None),
+        (example.to_owned(), None),
     ] {
         std::fs::write(dir.path().join("flow.lua"), source).unwrap();
         validate(dir.path(), code.is_none(), code, &[]).await;
@@ -98,13 +111,21 @@ async fn advertised_http_keys_match_the_context_from_running_the_example() {
     let dir = tempfile::tempdir().unwrap();
     let listed = cli(dir.path(), &["nodes"]).await;
     assert!(listed.status.success() && stdout(&listed).contains("http_get"));
-    let described = cli(
-        dir.path(),
-        &["nodes", "describe", "http_get", "--format", "json"],
-    )
-    .await;
+    for (node, method) in HTTP_NODES {
+        check_contract(node, method).await;
+    }
+    let unsupported = cli(dir.path(), &["nodes", "describe", "template_render"]).await;
+    assert!(!unsupported.status.success());
+}
+
+async fn check_contract(node: &str, method: &'static str) {
+    let dir = tempfile::tempdir().unwrap();
+    let text = cli(dir.path(), &["nodes", "describe", node]).await;
+    assert!(text.status.success() && stdout(&text).starts_with(&format!("{node}:")));
+    let described = cli(dir.path(), &["nodes", "describe", node, "--format", "json"]).await;
     assert!(described.status.success(), "{described:?}");
     let contract: Value = serde_json::from_str(stdout(&described)).unwrap();
+    assert_eq!(contract["node"], node);
     assert_eq!(contract["schema_version"], 1);
     assert_eq!(contract["ironflow_version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(
@@ -112,11 +133,17 @@ async fn advertised_http_keys_match_the_context_from_running_the_example() {
         json!({"output_key":"http","response_mode":"inline"})
     );
     let example = contract["example"].as_str().unwrap();
-    assert_eq!(example, EXAMPLE);
+    assert!(example.contains(&format!("nodes.{node}(")));
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
-    let app = axum::Router::new().route("/", axum::routing::get(|| async { "invoice-42" }));
+    let app = axum::Router::new().route(
+        "/",
+        axum::routing::any(move |actual: axum::http::Method| async move {
+            assert_eq!(actual.as_str(), method);
+            "invoice-42"
+        }),
+    );
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     for mode in ["inline", "artifact"] {
         let source = if mode == "inline" {

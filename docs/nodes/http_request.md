@@ -54,6 +54,10 @@ Send an HTTP request and write the response to the context.
 
 ## Context Output
 
+Run `ironflow nodes describe http_request --format json` for the installed
+output keys and a Lua example. The GET, POST, PUT and DELETE shorthands
+also support [contract inspection and strict validation](../CLI_REFERENCE.md).
+
 | Key | Type | Description |
 |-----|------|-------------|
 | `{output_key}_status` | number | HTTP status code |

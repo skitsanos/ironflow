@@ -2,7 +2,7 @@ use anyhow::Result;
 
 use crate::cli::{AuthoringFormat, NodesArgs, NodesCommand};
 use crate::nodes::NodeRegistry;
-use crate::nodes::http::output::{DEFAULT_PREFIX, ResponseMode};
+use crate::nodes::http::output::{self, DEFAULT_PREFIX, ResponseMode};
 
 pub(crate) fn cmd_nodes(args: NodesArgs) -> Result<()> {
     let registry = NodeRegistry::with_builtins();
@@ -11,10 +11,10 @@ pub(crate) fn cmd_nodes(args: NodesArgs) -> Result<()> {
             .get(&node)
             .ok_or_else(|| anyhow::anyhow!("Unknown node '{node}'"))?;
         anyhow::ensure!(
-            node == "http_get",
+            output::supports(&node),
             "No output contract is available for '{node}'"
         );
-        return describe_http_get(registered.description(), format);
+        return describe_http(&node, registered.description(), format);
     }
     let nodes = registry.list();
 
@@ -29,7 +29,7 @@ pub(crate) fn cmd_nodes(args: NodesArgs) -> Result<()> {
     Ok(())
 }
 
-fn describe_http_get(description: &str, format: AuthoringFormat) -> Result<()> {
+fn describe_http(node: &str, description: &str, format: AuthoringFormat) -> Result<()> {
     let outputs = |mode: ResponseMode| mode.fields().map(|field| field.key("{output_key}"));
     let inline = outputs(ResponseMode::Inline);
     let artifact = outputs(ResponseMode::Artifact);
@@ -39,15 +39,15 @@ fn describe_http_get(description: &str, format: AuthoringFormat) -> Result<()> {
             serde_json::to_string_pretty(&serde_json::json!({
                 "schema_version": 1,
                 "ironflow_version": env!("CARGO_PKG_VERSION"),
-                "node": "http_get",
+                "node": node,
                 "description": description,
                 "defaults": {"output_key": DEFAULT_PREFIX, "response_mode": "inline"},
                 "outputs_on_success": {"inline": inline, "artifact": artifact},
-                "example": include_str!("../../nodes/http/http_get_context.lua"),
+                "example": include_str!("../../nodes/http/http_get_context.lua").replace("http_get", node),
             }))?
         ),
         AuthoringFormat::Text => {
-            println!("http_get: {description}");
+            println!("{node}: {description}");
             println!("Default output_key: {DEFAULT_PREFIX}; default response_mode: inline");
             println!("Outputs on success (inline): {}", inline.join(", "));
             println!("Outputs on success (artifact): {}", artifact.join(", "));

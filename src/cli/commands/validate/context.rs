@@ -42,7 +42,7 @@ pub(super) fn warnings(
                 .and_modify(|earliest| *earliest = (*earliest).min(phase))
                 .or_insert(phase);
         }
-        if step.node_type != "http_get" {
+        if !output::supports(&step.node_type) {
             continue;
         }
         let Ok(mode) = ResponseMode::parse(&step.config) else {

@@ -3,6 +3,13 @@ use serde_json::Value;
 
 pub(crate) const DEFAULT_PREFIX: &str = "http";
 
+pub(crate) fn supports(node: &str) -> bool {
+    matches!(
+        node,
+        "http_request" | "http_get" | "http_post" | "http_put" | "http_delete"
+    )
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ResponseMode {
     Inline,
