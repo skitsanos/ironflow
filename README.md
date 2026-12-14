@@ -643,6 +643,24 @@ IronFlow's run records; this does not redirect node output or undo remote
 mutations. The fixture-backed offline subset runs from an isolated working
 directory in CI.
 
+## Authoring flows with an agent
+
+The [IronFlow authoring skill](.agents/skills/ironflow-authoring/SKILL.md)
+helps Codex and OpenCode write or repair Lua flows against the installed
+binary. From a release archive that includes it, copy the **whole**
+`ironflow-authoring/` folder into your project's `.agents/skills/` directory.
+Keep the bundled examples and node reference together. In the IronFlow source
+checkout the skill uses those files directly, without installation.
+
+Try: "Use ironflow-authoring to parse a JSON string, select the invoice ID
+and verify it with an offline fixture." The skill checks the CLI version,
+consults node contracts, validates the flow in strict mode and checks actual
+output. It doesn't require a language server or a model API key for IronFlow.
+
+For editor completion without an agent, use `ironflow nodes luals` to
+generate [LuaLS definitions](docs/CLI_REFERENCE.md#luals-editor-annotations)
+for the installed binary.
+
 ## Development validation and versioning
 
 Routine work uses focused tests for the behavior changed. Integration tests

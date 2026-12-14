@@ -11,6 +11,9 @@ Parse a JSON string from context into a value.
 
 ## Context Output
 
+`ironflow nodes describe json_parse --format json` includes the required
+output parameter, an example flow and its initial `example_context`.
+
 | Key | Type | Description |
 |-----|------|-------------|
 | `{output_key}` | any | The parsed JSON value (object, array, string, number, boolean, or null) |

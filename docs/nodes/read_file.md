@@ -13,6 +13,9 @@ Read a regular file as UTF-8 text or Base64, or stream it into the content-addre
 
 ## Context Output
 
+`ironflow nodes describe read_file --format json` lists the keys for each
+encoding and includes a sample file in `example_files`.
+
 | Key | Type | Description |
 |-----|------|-------------|
 | `{output_key}_content` | string | File contents for `text` or `base64`; absent in artifact mode. |

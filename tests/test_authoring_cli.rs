@@ -114,7 +114,7 @@ async fn advertised_http_keys_match_the_context_from_running_the_example() {
     for (node, method) in HTTP_NODES {
         check_contract(node, method).await;
     }
-    let unsupported = cli(dir.path(), &["nodes", "describe", "template_render"]).await;
+    let unsupported = cli(dir.path(), &["nodes", "describe", "log"]).await;
     assert!(!unsupported.status.success());
 }
 
@@ -202,3 +202,9 @@ async fn check_contract(node: &str, method: &'static str) {
     }
     server.abort();
 }
+
+#[path = "cli/authoring_contracts.rs"]
+mod contracts;
+
+#[path = "cli/luals.rs"]
+mod luals;

@@ -115,12 +115,16 @@ the decoded source string. Use `--strict` to treat any warning as a
 validation failure. Invalid embedded syntax and function handlers that capture
 outer locals are always rejected.
 
-For the submitted flow, validation also warns when a `template_render`
-placeholder appears to read an HTTP request output from the wrong response
-mode, uses `prefix.data` or `prefix.artifact`, or reads the output before its
-producer phase has completed. This covers `http_request`, `http_get`,
-`http_post`, `http_put` and `http_delete`. Other node outputs and dynamic Lua reads are
-not inferred. An unrelated key may come from caller context and is not a
+For the submitted flow, validation warns when a `template_render` placeholder
+reads a known output before its producer phase has completed. Add a dependency
+on the producer. The diagnostic is `context_read_before_http_output` for HTTP
+and `context_read_before_output` for the other contracts described below.
+HTTP and `read_file` also check dotted body keys and wrong modes. For example,
+with the default file prefix, use `file_content` for text or base64 and
+`file_artifact` for artifacts. The corresponding warnings are
+`file_output_key_mismatch` and `file_output_mode_mismatch`.
+Dynamic Lua reads and arbitrary keys merged from children are not inferred.
+An unrelated key may come from caller context and is not a
 validation error. Use repeatable `--context-key KEY` when a caller supplies
 a top-level key that overlaps with one of these checks.
 
@@ -220,6 +224,63 @@ all registered nodes.
 ironflow nodes describe http_get --format json | jq -r .example > flow.lua
 ironflow validate flow.lua --strict
 ```
+
+Schema version 1 also covers file and ZIP operations, transforms,
+`template_render`, `subworkflow`, `repeat_subworkflow` and `parallel_subworkflows`.
+These contracts describe successful writes, not all node parameters:
+
+- Use `outputs_on_success.default` for a single output shape. Substitute
+  `{output_key}` only where it appears, using the configured value or
+  `defaults.output_key`. Check `required_output_parameters` when no default exists.
+- For `read_file`, `mode_parameter` selects the encoding: `text`, `base64` or `artifact`.
+- For `subworkflow`, `mode_conditions` selects `merged` (wait, no key),
+  `namespaced` (wait with a key) or `detached` (no wait, regardless of key).
+  `dynamic_outputs` describes additional child keys that cannot be enumerated.
+
+Run examples in an empty scratch directory: file examples can move or delete
+files. First write each entry in `example_files` to its relative filename,
+then pass `example_context` as input. For example, `json_parse` needs no files:
+
+```bash
+ironflow nodes describe json_parse --format json > contract.json
+jq -r .example contract.json > flow.lua
+ironflow validate flow.lua --strict
+ironflow run flow.lua --context "$(jq -c .example_context contract.json)"
+```
+
+#### LuaLS editor annotations
+
+Generate a Lua Language Server library from the same IronFlow binary you
+use to run the project. From the project root:
+
+```sh
+mkdir -p types
+ironflow nodes luals > types/ironflow.lua
+```
+
+Merge the following into `.luarc.json`, preserving existing library entries:
+
+```json
+{
+  "runtime.version": "Lua 5.4",
+  "workspace.library": ["./types"]
+}
+```
+
+This is an editor-only `---@meta` file. Do not execute it, load it with
+`require` or put it in a directory served as workflows. Regenerate it after
+changing IronFlow versions. No network connection or running server is required.
+
+LuaLS can complete `Flow.new`, `flow:step`, `flow:step_if`, chained methods,
+Lua helpers and the installed `nodes.*` factories. For example, after
+`flow:step_if(...):timeout(5)`, the fixed route is not selectable. Only
+code steps and function handlers expose `context_keys`. The file describes
+both loading and execution globals; `ctx` and the Base64 helpers are only
+available during code execution.
+
+Node configurations remain tables. LuaLS does not validate node parameters,
+interpolation or execution order. Use `nodes describe` for available output
+contracts and `validate --strict` to check a flow.
 
 ---
 

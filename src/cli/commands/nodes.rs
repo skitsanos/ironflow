@@ -6,15 +6,38 @@ use crate::nodes::http::output::{self, DEFAULT_PREFIX, ResponseMode};
 
 pub(crate) fn cmd_nodes(args: NodesArgs) -> Result<()> {
     let registry = NodeRegistry::with_builtins();
-    if let Some(NodesCommand::Describe { node, format }) = args.command {
+    if let Some(command) = args.command {
+        let NodesCommand::Describe { node, format } = command else {
+            return super::luals::emit(&registry, std::io::stdout().lock());
+        };
         let registered = registry
             .get(&node)
             .ok_or_else(|| anyhow::anyhow!("Unknown node '{node}'"))?;
-        anyhow::ensure!(
-            output::supports(&node),
-            "No output contract is available for '{node}'"
-        );
-        return describe_http(&node, registered.description(), format);
+        if output::supports(&node) {
+            return describe_http(&node, registered.description(), format);
+        }
+        let contract = super::contracts::lookup(&node)
+            .ok_or_else(|| anyhow::anyhow!("No output contract is available for '{node}'"))?;
+        let value = contract.describe(&node, registered.description());
+        match format {
+            AuthoringFormat::Json => println!("{}", serde_json::to_string_pretty(&value)?),
+            AuthoringFormat::Text => {
+                println!("{node}: {}", registered.description());
+                for field in [
+                    "defaults",
+                    "required_output_parameters",
+                    "mode_parameter",
+                    "mode_conditions",
+                    "outputs_on_success",
+                    "dynamic_outputs",
+                ] {
+                    if let Some(data) = value.get(field) {
+                        println!("{field}: {data}");
+                    }
+                }
+            }
+        }
+        return Ok(());
     }
     let nodes = registry.list();
 

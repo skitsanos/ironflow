@@ -35,6 +35,9 @@ runs every form.
 
 ## Context Output
 
+`ironflow nodes describe subworkflow --format json` lists the keys for
+merged, namespaced and detached runs and includes an example child flow.
+
 With `wait = true`:
 
 | Key | Type | Description |

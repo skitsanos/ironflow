@@ -32,6 +32,8 @@ pub struct NodesArgs {
 
 #[derive(Subcommand)]
 pub enum NodesCommand {
+    /// Print Lua Language Server definitions for this binary (editor use only)
+    Luals,
     /// Show the installed output contract for a supported node
     Describe {
         node: String,
