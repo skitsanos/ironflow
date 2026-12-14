@@ -21,7 +21,9 @@ Read a value stored by [`cache_set`](cache_set.md) from the memory or file cache
 ## Behavior
 
 - A miss is not an error; check `cache_hit`.
-- Expired entries are removed when read.
+- Expired entries are misses. Memory entries are reclaimed on read. File entries
+  remain until overwritten or cleaned offline, so readers cannot delete a concurrent refresh.
+- `cache_hit` is reserved and cannot be used as `output_key`.
 - The memory cache is shared by all runs in one IronFlow process and is lost on restart.
 - An unknown `backend` fails the step.
 
@@ -37,6 +39,7 @@ Read a value stored by [`cache_set`](cache_set.md) from the memory or file cache
 
 | Variable | Default | Effect |
 |----------|---------|--------|
+| `IRONFLOW_MAX_FILE_BYTES` | 50 MiB | Maximum serialized file entry read. Only regular files are accepted. |
 | `IRONFLOW_CACHE_MAX_ENTRIES` | `10000` | Maximum entries in the memory cache; the least recently used entry is evicted. |
 | `IRONFLOW_CACHE_DIR` | `.ironflow_cache` | Default `cache_dir` for the file backend. |
 

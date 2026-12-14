@@ -1,6 +1,6 @@
 use axum::body::Body;
 use axum::http::header::{
-    ACCEPT, CACHE_CONTROL, CONTENT_ENCODING, CONTENT_RANGE, CONTENT_TYPE, ETAG, RANGE,
+    ACCEPT, CACHE_CONTROL, CONTENT_ENCODING, CONTENT_RANGE, CONTENT_TYPE, ETAG, RANGE, VARY,
 };
 use axum::http::{Method, Request, StatusCode};
 use http_body_util::BodyExt;
@@ -140,6 +140,14 @@ async fn spa_fallback_is_limited_to_html_navigation() {
             )
             .await;
         assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()[CACHE_CONTROL], "public, max-age=300");
+        assert!(
+            response
+                .headers()
+                .get_all(VARY)
+                .iter()
+                .any(|v| v == "Accept")
+        );
         let bytes = body(response).await;
         if method == Method::GET {
             assert_eq!(bytes, "application shell");
@@ -165,6 +173,11 @@ async fn spa_fallback_is_limited_to_html_navigation() {
             )
             .await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path} {accept}");
+        assert_eq!(
+            response.headers().contains_key(VARY),
+            path == "/dashboard/settings"
+        );
+        assert!(!response.headers().contains_key(CACHE_CONTROL));
     }
 
     let post = service
@@ -177,6 +190,17 @@ async fn spa_fallback_is_limited_to_html_navigation() {
         .await;
     assert_eq!(post.status(), StatusCode::METHOD_NOT_ALLOWED);
     assert_eq!(post.headers()["allow"], "GET, HEAD");
+}
+
+#[test]
+fn spa_negotiation_preserves_other_vary_tokens() {
+    let mut response = axum::http::Response::builder()
+        .header(VARY, "Origin, Accept-Encoding")
+        .body(Body::empty())
+        .unwrap();
+    super::vary_by_accept(&mut response);
+    let values: Vec<_> = response.headers().get_all(VARY).iter().collect();
+    assert_eq!(values, ["Origin, Accept-Encoding", "Accept"]);
 }
 
 #[tokio::test]

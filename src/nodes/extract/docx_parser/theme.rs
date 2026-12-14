@@ -4,7 +4,7 @@ use std::io::BufRead;
 use anyhow::Result;
 
 use super::super::resource::Budget;
-use super::xml::{XmlDocument, visit_attributes};
+use super::xml::{XmlDocument, visit_raw_attributes};
 
 /// Parse `word/theme/theme1.xml` into OOXML theme-name to hex-color mappings.
 pub(in crate::nodes::extract) fn parse_theme_colors<R: BufRead>(
@@ -43,13 +43,13 @@ pub(in crate::nodes::extract) fn parse_theme_colors<R: BufRead>(
                         } else {
                             b"lastClr"
                         };
-                        visit_attributes(
+                        visit_raw_attributes(
                             event,
                             "word/theme/theme1.xml",
                             document.version(),
                             budget,
                             |key, value, _| {
-                                if key != attr_name {
+                                if key.0.as_bytes() != attr_name {
                                     return Ok(());
                                 }
                                 let value = String::from_utf8_lossy(value).to_uppercase();

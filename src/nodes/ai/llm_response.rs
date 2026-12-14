@@ -167,41 +167,50 @@ pub(super) fn extract_chat_reply(data: &serde_json::Value) -> Option<String> {
     if out.is_empty() { None } else { Some(out) }
 }
 
-pub(super) fn extract_responses_reply(data: &serde_json::Value) -> Option<String> {
-    let mut out = String::new();
+// A refusal or another typed block can carry strings that are not model text.
+// Never pass a whole Responses object to the generic chat text walker.
+fn append_response_part(part: &Value, out: &mut String) {
+    if let Some(kind) = part.get("type")
+        && !matches!(kind.as_str(), Some("output_text" | "text"))
+    {
+        return;
+    }
+    if part.is_string() {
+        extract_text(part, out);
+    } else if let Some(text @ Value::String(_)) = part.get("text") {
+        extract_text(text, out);
+    }
+}
 
-    if let Some(output_text) = data.get("output_text").and_then(|v| v.as_str()) {
-        out.push_str(output_text);
+pub(super) fn extract_responses_reply(data: &Value) -> Option<String> {
+    if let Some(text) = data.get("output_text").and_then(Value::as_str)
+        && !text.trim().is_empty()
+    {
+        return Some(text.to_owned());
     }
 
-    if out.is_empty()
-        && let Some(output) = data.get("output").and_then(|v| v.as_array())
-    {
-        for item in output {
-            if item.get("type").and_then(Value::as_str) == Some("reasoning") {
-                continue;
-            }
-            if let Some(content) = item.get("content") {
-                extract_text(content, &mut out);
-            }
-            if let Some(text) = item.get("text").and_then(|v| v.as_str()) {
-                if !out.is_empty() {
-                    out.push(' ');
-                }
-                out.push_str(text);
+    let output = data.get("output")?.as_array()?;
+    let mut out = String::new();
+    for item in output {
+        if item.get("type").is_none_or(|kind| kind == "message")
+            && let Some(content) = item.get("content")
+        {
+            for part in content
+                .as_array()
+                .map_or(std::slice::from_ref(content), Vec::as_slice)
+            {
+                append_response_part(part, &mut out);
             }
         }
+        append_response_part(item, &mut out);
     }
-
+    // Some custom gateways return an untyped answer instead of a message.
     if out.is_empty()
-        && let Some(output) = data.get("output").and_then(|v| v.as_array())
         && let Some(first) = output.first()
-        // Typed items are Responses API items whose text was read above; only
-        // an untyped item from a custom gateway is searched for any text.
         && first.get("type").is_none()
+        && let Some(answer) = first.get("answer").and_then(Value::as_str)
     {
-        extract_text(first, &mut out);
+        out.push_str(answer);
     }
-
     if out.is_empty() { None } else { Some(out) }
 }

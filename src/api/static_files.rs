@@ -4,7 +4,7 @@ mod path;
 use anyhow::{Context as _, Result};
 use axum::body::Body;
 use axum::extract::Request;
-use axum::http::header::{ACCEPT, ALLOW, CACHE_CONTROL, LOCATION};
+use axum::http::header::{ACCEPT, ALLOW, CACHE_CONTROL, LOCATION, VARY};
 use axum::http::{HeaderName, HeaderValue, Method, StatusCode, Uri};
 use axum::response::Response;
 use tower_http::services::{ServeDir, ServeFile};
@@ -63,7 +63,6 @@ impl StaticFiles {
         })
     }
 
-    #[allow(clippy::expect_used)] // Infallible: the builders only receive status codes, static header values and bodies that cannot fail to assemble.
     pub(super) async fn serve(&self, mut request: Request) -> Response {
         let decoded = match DecodedPath::parse(request.uri().path()) {
             Some(path) if !path.is_reserved() => path,
@@ -97,28 +96,20 @@ impl StaticFiles {
             }
         }
 
-        let use_spa_fallback = self.spa_fallback
-            && missing_navigation_target
-            && decoded.is_extensionless()
-            && accepts_html(&request);
-        let fallback_request = use_spa_fallback.then(|| request_parts(&request));
-        // ServeDir may open a compressed sidecar even when its original is absent.
-        let mut response = if missing_navigation_target {
-            not_found()
-        } else {
+        let response = if !missing_navigation_target {
             self.call_directory(request).await
+        } else if self.spa_fallback && decoded.is_extensionless() {
+            let mut negotiated = if accepts_html(&request) {
+                self.call_index(request).await
+            } else {
+                not_found()
+            };
+            vary_by_accept(&mut negotiated);
+            negotiated
+        } else {
+            // ServeDir may open a compressed sidecar even when its original is absent.
+            not_found()
         };
-        if response.status() == StatusCode::NOT_FOUND
-            && let Some((method, uri, headers)) = fallback_request
-        {
-            let mut request = Request::builder()
-                .method(method)
-                .uri(uri)
-                .body(Body::empty())
-                .expect("a previously valid request URI remains valid");
-            *request.headers_mut() = headers;
-            response = self.call_index(request).await;
-        }
         self.decorate(response)
     }
 
@@ -199,12 +190,10 @@ fn html_range_is_acceptable(range: &str) -> bool {
     quality > 0.0
 }
 
-fn request_parts(request: &Request) -> (Method, Uri, axum::http::HeaderMap) {
-    (
-        request.method().clone(),
-        request.uri().clone(),
-        request.headers().clone(),
-    )
+fn vary_by_accept(response: &mut Response) {
+    response
+        .headers_mut()
+        .append(VARY, HeaderValue::from_static("Accept"));
 }
 
 fn rewrite_to_index(uri: &mut Uri, index: &str) -> Result<()> {

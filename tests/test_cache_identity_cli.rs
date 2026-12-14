@@ -35,6 +35,44 @@ fn context(output: &std::process::Output) -> Value {
 }
 
 #[tokio::test]
+async fn cache_file_limit_applies_to_the_serialized_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = fixture::entry_path(&root.join("cache"), "sample");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let data = br#"{"schema_version":1,"key":"sample","value":42}"#;
+    std::fs::write(&path, data).unwrap();
+    std::fs::write(
+        root.join("load.lua"),
+        r#"local f=Flow.new("read")
+f:step("get",nodes.cache_get({backend="file",key="sample",cache_dir="cache"}))
+return f"#,
+    )
+    .unwrap();
+    let load = |limit: usize| {
+        let mut cmd = command(root);
+        cmd.env("IRONFLOW_MAX_FILE_BYTES", limit.to_string())
+            .args(["run", "load.lua"]);
+        cmd
+    };
+    assert_eq!(context(&output(load(data.len())).await)["cached_value"], 42);
+    let result = load(data.len() - 1).output().await.unwrap();
+    assert!(!result.status.success());
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        std::fs::remove_file(&path).unwrap();
+        let path = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+        let result = tokio::time::timeout(Duration::from_secs(15), load(1024).output())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(!result.status.success());
+    }
+}
+
+#[tokio::test]
 async fn independent_processes_preserve_keys_and_ignore_legacy_files() {
     let directory = tempfile::tempdir().unwrap();
     let cache = directory.path().join("cache");

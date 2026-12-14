@@ -6,9 +6,69 @@ use crate::engine::events::RunEvent;
 use crate::storage::event_store::{
     EventStore, deleted_stream, validate_event_run_id, validate_incarnation, validate_publish_event,
 };
+use crate::storage::sql_names::SqlDialect;
 use crate::storage::{StorageError, StorageResult};
 
 impl SqlEventStore {
+    /// Resolve and consume the cursor in one snapshot. A replacement stream
+    /// can reuse the same sequence numbers but not this cursor (IF-283).
+    async fn cursor_page(
+        &self,
+        run_id: &str,
+        after_id: &str,
+        limit: i64,
+    ) -> StorageResult<Vec<sqlx::any::AnyRow>> {
+        let begin = match self.dialect {
+            SqlDialect::Sqlite => "BEGIN",
+            SqlDialect::Postgres => "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY",
+        };
+        let failed = |error| {
+            StorageError::backend(
+                format_args!("Failed to list events for run '{run_id}'"),
+                error,
+            )
+        };
+        let mut snapshot = self.pool.begin_with(begin).await.map_err(failed)?;
+        let sql = format!(
+            "SELECT id, run_id, event_type, event_json, timestamp, sequence \
+             FROM {} WHERE run_id = {} AND id = {}",
+            self.tables.events,
+            self.placeholder(1),
+            self.placeholder(2)
+        );
+        let cursor = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(run_id)
+            .bind(after_id)
+            .fetch_optional(&mut *snapshot)
+            .await
+            .map_err(failed)?
+            .ok_or_else(|| {
+                StorageError::not_found(format_args!(
+                    "Event cursor '{after_id}' not found for run '{run_id}'"
+                ))
+            })?;
+        let (_, sequence) = Self::decode_row(&cursor, run_id)?;
+        #[cfg(test)]
+        crate::storage::race_tests::pause().await;
+        let sql = format!(
+            "SELECT id, run_id, event_type, event_json, timestamp, sequence FROM {} \
+             WHERE run_id = {} AND sequence > {} ORDER BY sequence LIMIT {}",
+            self.tables.events,
+            self.placeholder(1),
+            self.placeholder(2),
+            self.placeholder(3),
+        );
+        let rows = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(run_id)
+            .bind(sequence)
+            .bind(limit)
+            .fetch_all(&mut *snapshot)
+            .await
+            .map_err(failed)?;
+        snapshot.commit().await.map_err(failed)?;
+        Ok(rows)
+    }
+
     async fn publish_scoped(
         &self,
         event: RunEvent,
@@ -155,6 +215,10 @@ impl EventStore for SqlEventStore {
         self.delete(run_id, true, Some(Some(incarnation))).await
     }
 
+    async fn delete_unadmitted_run(&self, run_id: &str) -> StorageResult<usize> {
+        self.delete(run_id, true, Some(None)).await
+    }
+
     async fn delete_orphaned_run(&self, run_id: &str) -> StorageResult<usize> {
         self.delete(run_id, false, None).await
     }
@@ -180,59 +244,8 @@ impl EventStore for SqlEventStore {
         self.backfill_legacy_sequences().await?;
         let after = after.filter(|cursor| !cursor.is_empty());
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-        let after_sequence = if let Some(after_id) = after {
-            let sql = format!(
-                "SELECT id, run_id, event_type, event_json, timestamp, sequence \
-                 FROM {} WHERE run_id = {} AND id = {}",
-                self.tables.events,
-                self.placeholder(1),
-                self.placeholder(2)
-            );
-            Some(
-                sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
-                    .bind(run_id)
-                    .bind(after_id)
-                    .fetch_optional(&self.pool)
-                    .await
-                    .map_err(|error| {
-                        StorageError::backend(
-                            format_args!("Failed to resolve event cursor '{after_id}'"),
-                            error,
-                        )
-                    })?
-                    .map(|row| Self::decode_row(&row, run_id).map(|(_, sequence)| sequence))
-                    .transpose()?
-                    .ok_or_else(|| {
-                        StorageError::not_found(format_args!(
-                            "Event cursor '{after_id}' not found for run '{run_id}'"
-                        ))
-                    })?,
-            )
-        } else {
-            None
-        };
-
-        let rows = if let Some(sequence) = after_sequence {
-            let sql = format!(
-                "SELECT id, run_id, event_type, event_json, timestamp, sequence FROM {} \
-                 WHERE run_id = {} AND sequence > {} ORDER BY sequence LIMIT {}",
-                self.tables.events,
-                self.placeholder(1),
-                self.placeholder(2),
-                self.placeholder(3),
-            );
-            sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
-                .bind(run_id)
-                .bind(sequence)
-                .bind(limit)
-                .fetch_all(&self.pool)
-                .await
-                .map_err(|error| {
-                    StorageError::backend(
-                        format_args!("Failed to list events for run '{run_id}'"),
-                        error,
-                    )
-                })?
+        let rows = if let Some(after_id) = after {
+            self.cursor_page(run_id, after_id, limit).await?
         } else {
             let sql = format!(
                 "SELECT id, run_id, event_type, event_json, timestamp, sequence FROM {} \

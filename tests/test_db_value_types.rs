@@ -12,6 +12,18 @@ async fn query(connection: &str, sql: &str) -> anyhow::Result<NodeOutput> {
 }
 
 #[tokio::test]
+async fn empty_rows_charge_array_delimiters() {
+    for (limit, expected) in [(1, false), (2, true)] {
+        let result=DbQueryNode.execute(&json!({"connection":"sqlite::memory:", "query":"SELECT 1 WHERE 0", "max_result_bytes":limit}), &Context::new()).await;
+        if expected {
+            assert_eq!(result.unwrap()["rows"], json!([]));
+        } else {
+            assert!(result.unwrap_err().to_string().contains("max_result_bytes"));
+        }
+    }
+}
+
+#[tokio::test]
 async fn sqlite_duplicate_labels_require_distinct_aliases() {
     let error = query(
         "sqlite::memory:",

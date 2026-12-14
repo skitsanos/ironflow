@@ -10,7 +10,7 @@ use quick_xml::events::Event;
 use super::anchors::AnchorCollector;
 use super::blocks::{BlockBuilder, Lookups};
 use super::xml::{XmlDocument, attribute_value};
-use super::{DocxBlock, NoteKind};
+use super::{DocxBlock, NoteKind, WordXml};
 use crate::nodes::extract::resource::Budget;
 
 pub(super) fn walk<R: BufRead>(
@@ -20,14 +20,9 @@ pub(super) fn walk<R: BufRead>(
     mut anchors: Option<&mut AnchorCollector<'_, '_>>,
     lookups: &Lookups<'_>,
     budget: &mut Budget<'_>,
-    mut boundary: impl FnMut(
-        &Event<'_>,
-        &mut BlockBuilder,
-        quick_xml::XmlVersion,
-        &mut Budget<'_>,
-    ) -> Result<()>,
+    mut boundary: impl FnMut(&Event<'_>, &mut BlockBuilder, WordXml<'_>, &mut Budget<'_>) -> Result<()>,
 ) -> Result<()> {
-    let mut reader = quick_xml::Reader::from_reader(xml);
+    let mut reader = quick_xml::NsReader::from_reader(xml);
     reader.config_mut().check_comments = true;
     let mut buf = Vec::new();
     let mut document = XmlDocument::new(part);
@@ -37,16 +32,16 @@ pub(super) fn walk<R: BufRead>(
             .read_event_into(&mut buf)
             .map_err(|error| anyhow::anyhow!("extract_word: invalid {part}: {error}"))?;
         let event = document.decode(event, budget)?;
-        let version = document.version();
+        let scope = document.word_xml(reader.resolver());
         if let Some(anchors) = anchors.as_mut() {
-            anchors.observe(&event, version, budget)?;
+            anchors.observe(&event, scope, budget)?;
         }
-        boundary(&event, builder, version, budget)?;
+        boundary(&event, builder, scope, budget)?;
         match event {
-            Event::Start(ref event) => builder.open(event, false, version, lookups, budget)?,
-            Event::Empty(ref event) => builder.open(event, true, version, lookups, budget)?,
+            Event::Start(ref event) => builder.open(event, false, scope, lookups, budget)?,
+            Event::Empty(ref event) => builder.open(event, true, scope, lookups, budget)?,
             Event::Text(ref event) => builder.text(event.as_ref()),
-            Event::End(ref event) => builder.close(event.name().as_ref(), lookups.styles),
+            Event::End(ref event) => builder.close(&scope.element(event.name()), lookups.styles),
             Event::Eof => break,
             _ => {}
         }
@@ -101,16 +96,16 @@ pub(in crate::nodes::extract) fn parse_docx_notes<R: BufRead>(
     let mut builder = BlockBuilder::default();
     let mut boundary = |event: &Event<'_>,
                         builder: &mut BlockBuilder,
-                        version: quick_xml::XmlVersion,
+                        scope: WordXml<'_>,
                         budget: &mut Budget<'_>|
      -> Result<()> {
         match event {
-            Event::Start(start) if start.name().as_ref() == element && current.is_none() => {
-                let id = attribute_value(start, b"w:id", part, version, budget)?;
+            Event::Start(start) if scope.element(start.name()) == element && current.is_none() => {
+                let id = attribute_value(start, b"w:id", part, scope, budget)?;
                 current = Some(id.and_then(|id| positions.get(id.as_str()).copied()));
                 builder.take_blocks();
             }
-            Event::End(end) if end.name().as_ref() == element => {
+            Event::End(end) if scope.element(end.name()) == element => {
                 // Blocks are finished on their own end tags, before this one.
                 let blocks = builder.take_blocks();
                 if let Some(Some(index)) = current.take()

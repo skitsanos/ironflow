@@ -9,35 +9,21 @@
 //! left to the parser.
 
 use std::borrow::Cow;
+use std::ops::Range;
 
 /// `text` with every integer literal outside `i64::MIN..=u64::MAX` put in
 /// quotes. Text without one is returned as it is. The text is not
 /// validated; a document that is not JSON is still not JSON afterwards.
 pub fn quote_wide_integers(text: &str) -> Cow<'_, str> {
-    let bytes = text.as_bytes();
     let mut quoted: Option<String> = None;
     let mut copied = 0;
-    let mut index = 0;
-    while index < bytes.len() {
-        match bytes[index] {
-            b'"' => index = string_end(bytes, index),
-            b'-' | b'0'..=b'9' => {
-                let start = index;
-                while index < bytes.len() && is_number_byte(bytes[index]) {
-                    index += 1;
-                }
-                let token = &text[start..index];
-                if is_wide_integer(token) {
-                    let quoted = quoted.get_or_insert_with(|| String::with_capacity(text.len()));
-                    quoted.push_str(&text[copied..start]);
-                    quoted.push('"');
-                    quoted.push_str(token);
-                    quoted.push('"');
-                    copied = index;
-                }
-            }
-            _ => index += 1,
-        }
+    for Range { start, end } in wide_integers(text) {
+        let quoted = quoted.get_or_insert_with(|| String::with_capacity(text.len()));
+        quoted.push_str(&text[copied..start]);
+        quoted.push('"');
+        quoted.push_str(&text[start..end]);
+        quoted.push('"');
+        copied = end;
     }
     match quoted {
         Some(mut quoted) => {
@@ -46,6 +32,42 @@ pub fn quote_wide_integers(text: &str) -> Cow<'_, str> {
         }
         None => Cow::Borrowed(text),
     }
+}
+
+/// Run inputs must not silently round an ID or conflate an integer with a
+/// quoted ID. Reject before deserialization, without building a rewritten body.
+pub(crate) fn check_run_input(bytes: &[u8]) -> Result<(), &'static str> {
+    let text = std::str::from_utf8(bytes).map_err(|_| "JSON input must be UTF-8")?;
+    if wide_integers(text).next().is_some() {
+        return Err(
+            "JSON integer outside -9223372036854775808..=18446744073709551615; quote larger IDs as strings",
+        );
+    }
+    Ok(())
+}
+
+fn wide_integers(text: &str) -> impl Iterator<Item = Range<usize>> {
+    let bytes = text.as_bytes();
+    let mut index = 0;
+    std::iter::from_fn(move || {
+        while index < bytes.len() {
+            match bytes[index] {
+                b'"' => index = string_end(bytes, index),
+                b'-' | b'0'..=b'9' => {
+                    let start = index;
+                    while index < bytes.len() && is_number_byte(bytes[index]) {
+                        index += 1;
+                    }
+                    let token = &text[start..index];
+                    if is_wide_integer(token) {
+                        return Some(start..index);
+                    }
+                }
+                _ => index += 1,
+            }
+        }
+        None
+    })
 }
 
 /// Run `parse` on `text` with wide integers kept as strings. When the

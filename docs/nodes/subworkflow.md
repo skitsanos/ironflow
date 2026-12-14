@@ -10,7 +10,7 @@ public context comes back into the parent context, merged or namespaced.
 | `flow` | string | Yes | — | Path to the child `.lua` file; a relative path resolves against the parent flow's directory (`_flow_dir`). |
 | `wait` | boolean | No | `true` | `true` runs the child to completion; `false` launches it in the background. |
 | `input` | object | No | — | Builds the child context from parent keys (see [Input mapping](#input-mapping)); without it the child inherits the whole parent context. |
-| `output_key` | string | No | — | Namespace the child's context under this key instead of merging it. |
+| `output_key` | string | No | — | Namespace the child's context under this key instead of merging it. With `wait = true`, the result metadata names `subworkflow_name`, `subworkflow_success` and `subworkflow_error` are reserved. |
 | `on_error` | string | No | see Behavior | `"fail_fast"` fails the step when the child fails; `"ignore"` continues with the child's partial context. |
 
 ### Input mapping
@@ -53,11 +53,12 @@ With `wait = false`: `subworkflow_name` (string) and `subworkflow_async` (`true`
 
 - When `on_error` is omitted, `output_key` decides it: no `output_key` behaves as `fail_fast`, `output_key` set behaves as `ignore`. Set `on_error` explicitly when you namespace output but still want failures to stop the flow.
 - Any other `on_error` value fails the step.
+- A reserved `output_key` fails a waiting step before the child is loaded, even with `on_error = "ignore"`.
 - The error text (`Subworkflow 'child' finished with status: failed: task 'parse': ...`) lists at most eight unresolved task errors, truncated and redacted.
 - Branch on `subworkflow_success`: the error key is always written, and in Lua a JSON `null` is the truthy `json_null`.
 - Without `output_key`, the child's own `subworkflow_*` keys are not merged into the parent.
 - Parent steps receive child values in full; `IRONFLOW_MAX_TASK_OUTPUT_BYTES` only truncates inspection.
-- With `wait = false` the child is still resolved, mapped and loaded first, so a missing or invalid child fails the step. Later failures are only logged.
+- With `wait = false`, the step returns `subworkflow_async = true` only after loading the child and obtaining both a detached slot and a live-child slot. A missing or invalid child or a refusal at either limit fails the step. The parent does not wait for completion; later execution failures are only logged.
 - A waiting child shares the parent step's deadline and is cancelled with it; the step ends only after the child stops. A detached child inherits no deadline.
 
 ## Limits

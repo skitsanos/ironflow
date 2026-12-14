@@ -110,6 +110,34 @@ async fn arity_and_key_aliases_are_rejected_before_any_write() {
 }
 
 #[tokio::test]
+async fn malformed_prune_guards_are_rejected_before_any_write() {
+    for suffix in [
+        &["prune"][..],
+        &["prune", ""],
+        &["unknown", "2026-01-02T03:04:05Z"],
+        &["prune", "2026-01-02T03:04:05Z", "extra"],
+    ] {
+        let Some(mut fixture) = Fixture::new(Some(60)).await else {
+            return;
+        };
+        let (keys, mut args) = fixture.invocation(DELETE).await;
+        fixture.expire_lease().await;
+        args.extend(suffix.iter().map(|arg| arg.to_string()));
+        let before = fixture.snapshot().await;
+        let result = fixture.invoke(DELETE, &keys, &args).await;
+        fixture
+            .assert_unchanged(before, "malformed prune guard")
+            .await;
+        assert!(
+            result
+                .unwrap_err()
+                .to_string()
+                .contains("IRONFLOW_INVALID_DELETE_ARGUMENTS")
+        );
+    }
+}
+
+#[tokio::test]
 async fn stale_revision_incarnation_and_owner_guards_do_not_mutate() {
     for (position, value, expected) in [
         (1, "stale-revision", 0),

@@ -17,11 +17,10 @@ use super::input_mapping::{input_object, map_parent_input};
 /// Keys this node writes to describe its own child. A child that itself ran a
 /// subworkflow carries the same keys about *its* child; without `output_key`
 /// they must not merge into the parent as if they described this call.
-const RESULT_METADATA_KEYS: [&str; 4] = [
+const WAITED_METADATA_KEYS: [&str; 3] = [
     "subworkflow_name",
     "subworkflow_success",
     "subworkflow_error",
-    "subworkflow_async",
 ];
 
 pub(crate) fn detached_subworkflow_capacity() -> usize {
@@ -72,6 +71,12 @@ impl Node for SubworkflowNode {
             .get("output_key")
             .and_then(|v| v.as_str())
             .map(|s| s.to_string());
+        if wait
+            && let Some(key) = output_key.as_deref()
+            && WAITED_METADATA_KEYS.contains(&key)
+        {
+            anyhow::bail!("subworkflow: output_key '{key}' conflicts with result metadata");
+        }
 
         // Error policy, matching `parallel_subworkflows`. When unset we keep the
         // historical behaviour, in which `output_key` implicitly decided it:
@@ -194,7 +199,10 @@ impl Node for SubworkflowNode {
                 // Merge subworkflow output directly into parent context, minus
                 // the child's own result metadata about any grandchild it ran.
                 for (k, v) in run_info.ctx {
-                    if !k.starts_with('_') && !RESULT_METADATA_KEYS.contains(&k.as_str()) {
+                    if !k.starts_with('_')
+                        && k != "subworkflow_async"
+                        && !WAITED_METADATA_KEYS.contains(&k.as_str())
+                    {
                         output.insert(k, v);
                     }
                 }
@@ -227,20 +235,16 @@ impl Node for SubworkflowNode {
                     )
                 })?;
 
+            // Return success only after the engine has also reserved a live
+            // child slot. Only completion is detached (IF-285).
+            let engine = WorkflowEngine::new(child_registry, store, None);
+            let handle = engine
+                .start_detached_child(&flow, sub_ctx, execution_overlay, link)
+                .await?;
             let flow_name = flow.name.clone();
-            let flow_name2 = flow_name.clone();
             tokio::spawn(async move {
-                // Permit is dropped when this task exits, releasing one slot.
                 let _permit = permit;
-                let engine = WorkflowEngine::new(child_registry, store, None);
-                let result = engine
-                    .start_detached_child(&flow, sub_ctx, execution_overlay, link)
-                    .await;
-                let result = match result {
-                    Ok(handle) => handle.wait().await.map(|_| ()),
-                    Err(error) => Err(error),
-                };
-                if let Err(e) = result {
+                if let Err(e) = handle.wait().await {
                     tracing::error!(
                         flow = %flow_name,
                         error = %e,
@@ -252,7 +256,7 @@ impl Node for SubworkflowNode {
             let mut output = NodeOutput::new();
             output.insert(
                 "subworkflow_name".to_string(),
-                serde_json::Value::String(flow_name2),
+                serde_json::Value::String(flow.name),
             );
             output.insert(
                 "subworkflow_async".to_string(),

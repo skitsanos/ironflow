@@ -304,6 +304,18 @@ async fn successful_response_without_a_usable_reply_fails_the_step() {
         ("responses", json!({"output_text": ""})),
         (
             "responses",
+            json!({"output": [{"type": "message", "content": [
+                {"type": "refusal", "refusal": "declined"}
+            ]}]}),
+        ),
+        (
+            "responses",
+            json!({"output": [{"type": "message", "content": [
+                {"type": "unknown", "text": "declined"}, {"id": "rs_fixture"}
+            ]}]}),
+        ),
+        (
+            "responses",
             json!({"status": "incomplete", "output": [
                 {"type": "reasoning", "id": "rs_fixture", "summary": []}
             ]}),
@@ -349,6 +361,7 @@ async fn tool_call_only_replies_remain_successful() {
 
     let responses = json!({"output": [
         {"type": "reasoning", "id": "rs_fixture", "summary": []},
+        {"type": "message", "content": [{"type": "refusal", "refusal": "declined"}]},
         {"type": "function_call", "id": "fc_fixture", "call_id": "call_fixture",
          "name": "lookup", "arguments": "{\"q\":1}"}
     ]});
@@ -366,8 +379,11 @@ async fn tool_call_only_replies_remain_successful() {
 async fn responses_text_is_read_from_message_items() {
     let reply = json!({"output": [
         {"type": "reasoning", "id": "rs_fixture", "summary": []},
+        {"type": "metadata", "text": "not output"},
         {"type": "message", "role": "assistant", "content": [
             {"type": "output_text", "text": "first"},
+            {"type": "refusal", "refusal": "declined"},
+            {"type": "unknown", "text": "not output"},
             {"type": "output_text", "text": "second"}
         ]}
     ]});

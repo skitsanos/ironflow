@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BatchFailure, executable, invocations, options, reclaim, runBatch, runPlan, selections, type Invocation, type Metadata } from "../test_rust_targets";
@@ -35,6 +35,58 @@ test("feature closure and harness arguments match the default and storage gates"
   expect([...options(["--test", "one", "--test", "two"], definitions).tests]).toEqual(["one", "two"]);
   expect(options(["--test", "one"], definitions).cargo).toEqual([]);
   expect(() => options(["--test"], definitions)).toThrow();
+});
+
+test("the hosted feature command propagates a library failure without expanding integration coverage", async () => {
+  const workflow = Bun.YAML.parse(await Bun.file(join(import.meta.dir, "../../.github/workflows/ci.yml")).text()) as {
+    jobs: Record<string, { steps: { run?: string }[] }>;
+  };
+  const command = workflow.jobs["rust-features"].steps.find(step => step.run?.includes("test_rust_targets.ts"))!.run!;
+  const root = await mkdtemp(join(tmpdir(), "ironflow-feature-job-"));
+  try {
+    await mkdir(join(root, "scripts"));
+    await copyFile(join(import.meta.dir, "../test_rust_targets.ts"), join(root, "scripts/test_rust_targets.ts"));
+    const areas = ["storage", "storage_postgres", "storage_redis", "library_tls_boundaries", "cli", "scheduler", "documents"];
+    const metadata: Metadata = {
+      workspace_root: root, target_directory: join(root, "target"),
+      packages: [{
+        name: "ironflow", id: "ironflow", manifest_path: join(root, "Cargo.toml"),
+        features: { postgres: [], redis: [], "cjk-fonts": [] },
+        targets: [
+          { name: "ironflow", kind: ["lib"] }, { name: "ironflow", kind: ["bin"] },
+          ...[...areas, "nodes", "serial"].map(name => ({ name, kind: ["test"] })),
+        ],
+      }],
+    };
+    await writeFile(join(root, "cargo"), `#!/bin/sh
+if [ "$1" = metadata ]; then echo "$METADATA"; exit 0; fi
+echo "$*" >> trace
+case " $* " in
+  *" --features postgres,redis,cjk-fonts --lib "*) echo "test storage::tls::fixture ... FAILED"; exit 101 ;;
+esac
+`, { mode: 0o755 });
+    const child = Bun.spawnSync(["bash", "-ec", command], {
+      cwd: root, env: { PATH: `${root}:${Bun.env.PATH}`, METADATA: JSON.stringify(metadata) },
+    });
+    expect(child.exitCode).toBe(1);
+    expect(child.stdout.toString()).toContain("storage::tls::fixture ... FAILED");
+    expect(child.stderr.toString()).toContain("exit 101");
+    expect((await Bun.file(join(root, "trace")).text()).trim().split("\n")).toEqual([
+      "test --no-fail-fast --message-format=json --features postgres,redis,cjk-fonts --lib "
+        + areas.map(name => "--test " + name).join(" ") + " -- --test-threads=1",
+    ]);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("explicit library selection stays separate from the serial harness", () => {
+  const lib = { name: "ironflow", kind: ["lib"] };
+  const serial = { name: "serial", kind: ["test"] };
+  const named = options(["--lib", "--test", "serial"], {});
+  expect(invocations(selections([lib, serial], named.features, named.tests, named.lib), [])).toEqual([
+    { selection: ["--lib"], harness: [] }, { selection: ["--test", "serial"], harness: ["--test-threads=1"] },
+  ]);
+  expect(selections([lib, serial], new Set(), new Set(), true)).toEqual([["--lib"]]);
+  expect(() => selections([serial], new Set(), new Set(), true)).toThrow("Missing library target");
 });
 
 test("only current-package test-profile executables are reclaimable", () => {

@@ -5,7 +5,7 @@ use super::super::resource::Budget;
 use super::blocks::Lookups;
 use super::styles::{Direct, StyleSheet, on_off, toggle_index};
 use super::xml::attribute_value;
-use super::{DocxParagraph, DocxRun, visit_attributes};
+use super::{DocxParagraph, DocxRun, WordXml, visit_attributes};
 
 const PART: &str = "word/document.xml";
 
@@ -39,13 +39,13 @@ pub(super) fn apply_paragraph_property(
     name: &str,
     event: &BytesStart<'_>,
     paragraph: &mut DocxParagraph,
-    version: quick_xml::XmlVersion,
+    scope: WordXml<'_>,
     lookups: &Lookups<'_>,
     budget: &mut Budget<'_>,
 ) -> Result<()> {
     match name {
         "w:pStyle" => {
-            visit_attributes(event, PART, version, budget, |key, value, _| {
+            visit_attributes(event, PART, scope, budget, |key, value, _| {
                 if key == b"w:val" {
                     paragraph.style = Some(String::from_utf8_lossy(value).to_string());
                 }
@@ -56,7 +56,7 @@ pub(super) fn apply_paragraph_property(
         }
         "w:numPr" => paragraph.is_list_item = true,
         "w:ilvl" => {
-            visit_attributes(event, PART, version, budget, |key, value, budget| {
+            visit_attributes(event, PART, scope, budget, |key, value, budget| {
                 if key == b"w:val"
                     && let Ok(level) = String::from_utf8_lossy(value).parse::<u32>()
                 {
@@ -67,7 +67,7 @@ pub(super) fn apply_paragraph_property(
             })?;
         }
         "w:numId" => {
-            visit_attributes(event, PART, version, budget, |key, value, _| {
+            visit_attributes(event, PART, scope, budget, |key, value, _| {
                 if key == b"w:val" {
                     paragraph.is_numbered = lookups
                         .numbering_defs
@@ -89,29 +89,29 @@ pub(super) fn apply_run_property(
     event: &BytesStart<'_>,
     run: &mut DocxRun,
     format: &mut RunFormat,
-    version: quick_xml::XmlVersion,
+    scope: WordXml<'_>,
     lookups: &Lookups<'_>,
     budget: &mut Budget<'_>,
 ) -> Result<()> {
     if let Some(index) = toggle_index(name) {
-        format.toggles[index] = Some(on_off(event, PART, version, budget)?);
+        format.toggles[index] = Some(on_off(event, PART, scope, budget)?);
         return Ok(());
     }
     match name {
         "w:rStyle" => {
-            format.style = attribute_value(event, b"w:val", PART, version, budget)?;
+            format.style = attribute_value(event, b"w:val", PART, scope, budget)?;
             let length = format.style.as_ref().map_or(0, String::len);
             budget.charge_output(length as u64, "DOCX retained style references")?;
         }
         // `w:u` carries an underline style rather than an on/off value: any
         // style but `none` underlines, and an absent `w:val` does too.
         "w:u" => {
-            let style = attribute_value(event, b"w:val", PART, version, budget)?;
+            let style = attribute_value(event, b"w:val", PART, scope, budget)?;
             run.underline = style.as_deref() != Some("none");
         }
-        "w:color" => apply_run_color(event, run, lookups.theme_colors, version, budget)?,
+        "w:color" => apply_run_color(event, run, lookups.theme_colors, scope, budget)?,
         "w:highlight" => {
-            visit_attributes(event, PART, version, budget, |key, value, _| {
+            visit_attributes(event, PART, scope, budget, |key, value, _| {
                 if key == b"w:val" {
                     let value = String::from_utf8_lossy(value).to_string();
                     if value != "none" && !value.is_empty() {
@@ -130,12 +130,12 @@ fn apply_run_color(
     event: &BytesStart<'_>,
     run: &mut DocxRun,
     theme_colors: &std::collections::HashMap<String, String>,
-    version: quick_xml::XmlVersion,
+    scope: WordXml<'_>,
     budget: &mut Budget<'_>,
 ) -> Result<()> {
     let mut hex = None;
     let mut theme = None;
-    visit_attributes(event, PART, version, budget, |key, value, _| {
+    visit_attributes(event, PART, scope, budget, |key, value, _| {
         match key {
             b"w:val" => {
                 let value = String::from_utf8_lossy(value).to_string();

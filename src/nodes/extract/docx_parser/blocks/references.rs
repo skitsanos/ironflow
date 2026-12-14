@@ -11,7 +11,9 @@ use anyhow::Result;
 use quick_xml::events::BytesStart;
 
 use super::super::super::resource::Budget;
-use super::super::{DocxReferences, DocxRun, FurnitureKind, FurnitureRef, NoteKind, NoteRef};
+use super::super::{
+    DocxReferences, DocxRun, FurnitureKind, FurnitureRef, NoteKind, NoteRef, WordXml,
+};
 use super::BlockBuilder;
 
 const PART: &str = "word/document.xml";
@@ -80,7 +82,7 @@ impl BlockBuilder {
         name: &str,
         event: &BytesStart<'_>,
         is_empty: bool,
-        version: quick_xml::XmlVersion,
+        scope: WordXml<'_>,
         budget: &mut Budget<'_>,
     ) -> Result<()> {
         if name == "w:del" {
@@ -91,15 +93,13 @@ impl BlockBuilder {
             return Ok(());
         }
         match name {
-            "w:footnoteReference" => {
-                self.note_reference(NoteKind::Footnote, event, version, budget)
-            }
-            "w:endnoteReference" => self.note_reference(NoteKind::Endnote, event, version, budget),
+            "w:footnoteReference" => self.note_reference(NoteKind::Footnote, event, scope, budget),
+            "w:endnoteReference" => self.note_reference(NoteKind::Endnote, event, scope, budget),
             "w:headerReference" => {
-                self.furniture_reference(FurnitureKind::Header, event, version, budget)
+                self.furniture_reference(FurnitureKind::Header, event, scope, budget)
             }
             "w:footerReference" => {
-                self.furniture_reference(FurnitureKind::Footer, event, version, budget)
+                self.furniture_reference(FurnitureKind::Footer, event, scope, budget)
             }
             _ => Ok(()),
         }
@@ -109,7 +109,7 @@ impl BlockBuilder {
         &mut self,
         kind: NoteKind,
         event: &BytesStart<'_>,
-        version: quick_xml::XmlVersion,
+        scope: WordXml<'_>,
         budget: &mut Budget<'_>,
     ) -> Result<()> {
         // A reference outside a run, or without an id, marks nothing.
@@ -119,7 +119,7 @@ impl BlockBuilder {
         }
         let mut id = None;
         let mut custom_mark = false;
-        super::super::visit_attributes(event, PART, version, budget, |key, value, _| {
+        super::super::visit_attributes(event, PART, scope, budget, |key, value, _| {
             match key {
                 b"w:id" => id = Some(String::from_utf8_lossy(value).into_owned()),
                 b"w:customMarkFollows" => custom_mark = matches!(value, b"1" | b"true" | b"on"),
@@ -152,12 +152,12 @@ impl BlockBuilder {
         &mut self,
         kind: FurnitureKind,
         event: &BytesStart<'_>,
-        version: quick_xml::XmlVersion,
+        scope: WordXml<'_>,
         budget: &mut Budget<'_>,
     ) -> Result<()> {
         let mut slot = None;
         let mut relationship_id = None;
-        super::super::visit_attributes(event, PART, version, budget, |key, value, _| {
+        super::super::visit_attributes(event, PART, scope, budget, |key, value, _| {
             match key {
                 b"w:type" => slot = Some(String::from_utf8_lossy(value).into_owned()),
                 b"r:id" => relationship_id = Some(String::from_utf8_lossy(value).into_owned()),

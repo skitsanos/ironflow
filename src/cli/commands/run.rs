@@ -54,6 +54,8 @@ pub(crate) async fn cmd_run(
     // Parse initial context
     let mut initial_ctx: Context = match context_json {
         Some(json) => {
+            crate::util::json_integers::check_run_input(json.as_bytes())
+                .map_err(|message| anyhow::anyhow!("Failed to parse --context JSON: {message}"))?;
             let context: Context =
                 serde_json::from_str(&json).with_context(|| "Failed to parse --context JSON")?;
             // Refused here, before a run record exists (IF-181).

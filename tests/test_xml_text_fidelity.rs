@@ -31,7 +31,7 @@ async fn word_body_metadata_comments_and_anchors_preserve_event_fragments() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("text.docx");
     let body = format!(
-        "<w:document xmlns:w=\"urn:test\"><w:body><w:p>\
+        "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p>\
         <w:commentRangeStart w:id=\"&#49;\"/><w:r><w:t>{ENCODED}</w:t></w:r>\
         <w:r><w:t> tail</w:t></w:r><w:commentRangeEnd w:id=\"1\"/>\
         </w:p></w:body></w:document>"
@@ -40,7 +40,7 @@ async fn word_body_metadata_comments_and_anchors_preserve_event_fragments() {
         "<cp:coreProperties xmlns:cp=\"{CORE_NS}\" xmlns:dc=\"{DC_NS}\"><dc:title>{ENCODED}</dc:title></cp:coreProperties>"
     );
     let comments = format!(
-        "<w:comments xmlns:w=\"urn:test\"><w:comment w:id=\"1\" w:author=\"A&amp;B &#233;\">\
+        "<w:comments xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:comment w:id=\"1\" w:author=\"A&amp;B &#233;\">\
         <w:p><w:r><w:t>{ENCODED}</w:t></w:r><w:r><w:t> tail</w:t></w:r></w:p>\
         </w:comment></w:comments>"
     );
@@ -114,7 +114,7 @@ async fn invalid_references_and_dtds_fail_as_node_errors() {
                 "extract_word",
                 "word/document.xml",
                 format!(
-                    "<w:document xmlns:w=\"urn:w\"><w:p><w:r><w:t>{fragment}</w:t></w:r></w:p></w:document>"
+                    "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:p><w:r><w:t>{fragment}</w:t></w:r></w:p></w:document>"
                 ),
             ),
             (
@@ -172,7 +172,7 @@ async fn invalid_references_and_dtds_fail_as_node_errors() {
 async fn word_reads_text_only_inside_text_elements_and_preserves_run_boundaries() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("runs.docx");
-    let xml = "<w:document xmlns:w=\"urn:w\"><w:p><w:r>\n <w:rPr><w:b/></w:rPr>\n <w:t>foo&amp;</w:t>\n </w:r><w:r><w:t><![CDATA[bar]]></w:t><w:tab/><w:t>tail</w:t><w:br/><w:t>end</w:t></w:r></w:p></w:document>";
+    let xml = "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:p><w:r>\n <w:rPr><w:b/></w:rPr>\n <w:t>foo&amp;</w:t>\n </w:r><w:r><w:t><![CDATA[bar]]></w:t><w:tab/><w:t>tail</w:t><w:br/><w:t>end</w:t></w:r></w:p></w:document>";
     package(&path, &[("word/document.xml", xml)]);
     let output = extract("extract_word", &path, "json").await.unwrap();
     assert_eq!(output["content"]["blocks"][0]["text"], "foo&bar\ttail\nend");
@@ -244,12 +244,12 @@ async fn xml_deadline_rejects_work_and_attributes_are_strict() {
 async fn word_property_numbering_and_theme_attributes_decode_consistently() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("properties.docx");
-    let document = "<?xml version=\"1.1\"?><w:document xmlns:w=\"urn:w\"><w:p><w:pPr>\
+    let document = "<?xml version=\"1.1\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:p><w:pPr>\
         <w:pStyle w:val=\"A&amp;B\u{85}C\"/><w:numPr><w:ilvl w:val=\"&#49;\"/>\
         <w:numId w:val=\"&#50;\"/></w:numPr></w:pPr><w:r><w:rPr>\
         <w:color w:themeColor=\"accent&#49;\"/><w:highlight w:val=\"yel&#108;ow\"/>\
         </w:rPr><w:t>x</w:t></w:r></w:p></w:document>";
-    let numbering = "<w:numbering xmlns:w=\"urn:w\"><w:abstractNum w:abstractNumId=\"&#49;\">\
+    let numbering = "<w:numbering xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:abstractNum w:abstractNumId=\"&#49;\">\
         <w:lvl><w:numFmt w:val=\"deci&#109;al\"/></w:lvl></w:abstractNum>\
         <w:num w:numId=\"2\"><w:abstractNumId w:val=\"1\"/></w:num></w:numbering>";
     let theme = "<a:theme xmlns:a=\"urn:a\"><a:clrScheme><a:accent1>\

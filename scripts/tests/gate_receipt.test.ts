@@ -101,10 +101,14 @@ test("the integration gate refuses a clean commit made during validation", async
     git(root, "commit", "-qm", "gate fixture");
     // Run the real gate and receipt commands; stand in for the expensive checks.
     const commands: Record<string, string> = {
-      cargo: 'if [ "$1" = fmt ]; then echo changed > flow.lua; git -c user.name=Fixture -c user.email=fixture@example.invalid -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qam changed; fi',
+      cargo: `case "$1" in
+        fmt) echo changed > flow.lua; git -c user.name=Fixture -c user.email=fixture@example.invalid -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qam changed ;;
+        build) echo '{"reason":"compiler-artifact","target":{"name":"ironflow","kind":["bin"]},"profile":{"test":false},"executable":"/bin/sh"}' ;;
+      esac`,
       bun: 'if [ "$2" = scripts/gate_receipt.ts ]; then exec "$REAL_BUN" "$@"; fi',
-      docker: 'case "$1" in exec) echo PONG;; port) echo 127.0.0.1:12345;; esac',
-      "cargo-audit": ":", actionlint: ":", openssl: ":", python3: ":",
+      docker: 'case "$1" in run) printf "%064d" 1 > "$4";; exec) echo PONG;; port) echo 127.0.0.1:12345;; esac',
+      "cargo-audit": ":", actionlint: ":", openssl: ":",
+      python3: 'if [ "$1" = -c ]; then exec "$PYTHON" "$@"; fi',
     };
     for (const [name, body] of Object.entries(commands)) {
       await writeFile(join(bin, name), `#!/bin/sh\nset -e\n${body}\n`, { mode: 0o755 });
@@ -112,7 +116,7 @@ test("the integration gate refuses a clean commit made during validation", async
     const before = git(root, "rev-parse", "HEAD^{tree}");
     const gate = Bun.spawnSync(["bash", "scripts/integration_gate.sh"], {
       cwd: root,
-      env: { ...environment, PATH: `${bin}:${environment.PATH}`, REAL_BUN: process.execPath, CARGO_TARGET_DIR: target },
+      env: { ...environment, PATH: `${bin}:${environment.PATH}`, REAL_BUN: process.execPath, PYTHON: Bun.which("python3")!, CARGO_TARGET_DIR: target },
       stdout: "pipe", stderr: "pipe",
     });
     expect(git(root, "rev-parse", "HEAD^{tree}")).not.toBe(before);

@@ -42,7 +42,8 @@ Parse a WebVTT subtitle file into a plain-text transcript, a cue list with timin
 - `format = "markdown"` requires an `output_key` other than `transcript`. The keys `transcript`, `cues_key`, `output_key` and `metadata_key` must all differ.
 - Setting both `path` and `source_key`, neither, or a non-string value for a string parameter fails the step. The file must be valid UTF-8.
 - A line containing `-->` with an unparsable or reversed timing fails the step with its line number.
-- The `WEBVTT` header and `NOTE` blocks are skipped. Cue lines are joined with spaces, markup tags are removed, and cues with no text are dropped.
+- An optional fraction after a dot or comma must contain only ASCII digits, at least one. Fractions are padded or truncated to milliseconds without rounding. Cue settings separated by whitespace after the end timestamp are ignored.
+- The `WEBVTT` header and `NOTE` blocks are skipped. Cue lines are joined with spaces, WebVTT markup and inline timestamps are removed, and cues with no text are dropped. Literal comparison signs are preserved.
 - Markdown renders one line per cue: ``- `00:00:01.000` -> `00:00:04.500`: text``.
 
 ## Limits

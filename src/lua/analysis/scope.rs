@@ -29,6 +29,7 @@ enum Step<'tree> {
     Declare(Node<'tree>),
     /// Leave the scope opened by the construct that scheduled this step.
     CloseScope,
+    CloseFunction,
 }
 
 struct ScopeAnalyzer<'source, 'tree> {
@@ -62,6 +63,7 @@ impl<'source, 'tree> ScopeAnalyzer<'source, 'tree> {
                 Step::DeclareList(list) => self.names.declare_variable_list(list),
                 Step::Declare(name) => self.names.declare(name),
                 Step::CloseScope => self.names.close_scope(),
+                Step::CloseFunction => self.names.close_function(),
             }
             // A step schedules its follow-up work in source order; reversing
             // that tail makes the stack hand it back in the same order.
@@ -82,7 +84,7 @@ impl<'source, 'tree> ScopeAnalyzer<'source, 'tree> {
     }
 
     fn function(&mut self, function: Node<'tree>) {
-        self.names.open_scope();
+        self.names.open_function();
         if function
             .child_by_field_name("name")
             .is_some_and(|name| name.kind() == "method_index_expression")
@@ -95,7 +97,7 @@ impl<'source, 'tree> ScopeAnalyzer<'source, 'tree> {
         if let Some(body) = function.child_by_field_name("body") {
             self.schedule_named_children(body);
         }
-        self.schedule(Step::CloseScope);
+        self.schedule(Step::CloseFunction);
     }
 
     fn visit(&mut self, node: Node<'tree>) {

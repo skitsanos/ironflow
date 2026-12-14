@@ -109,13 +109,58 @@ pub(crate) fn lua_value_to_json_at(
     LuaToJsonConverter::new(lua, ConversionLimits::default()).convert(value, path, 0)
 }
 
-/// Convert a Lua table to JSON and use `path` as the root in diagnostics.
-pub(crate) fn lua_table_to_json_at(
-    lua: &Lua,
-    table: &LuaTable,
-    path: &str,
-) -> Result<serde_json::Value> {
-    lua_value_to_json_at(lua, &LuaValue::Table(table.clone()), path)
+/// Aggregate materialization cost across a flow, independent of Lua sharing
+/// and the per-conversion depth and node limits. Not an allocator/RSS bound.
+pub(super) struct ConfigBudget {
+    limit: usize,
+    remaining: usize,
+}
+
+impl ConfigBudget {
+    pub(super) fn new(limit: usize) -> Self {
+        Self {
+            limit,
+            remaining: limit,
+        }
+    }
+
+    fn charge(&mut self, bytes: usize, path: &str) -> Result<()> {
+        self.remaining = self.remaining.checked_sub(bytes).ok_or_else(|| {
+            anyhow::anyhow!(
+                "flow configuration exceeds the {}-byte materialization limit at {path}",
+                self.limit
+            )
+        })?;
+        Ok(())
+    }
+
+    pub(super) fn convert_step(
+        &mut self,
+        lua: &Lua,
+        table: LuaTable,
+        step: &str,
+    ) -> Result<serde_json::Value> {
+        let path = format!("$.steps[{}].config", serde_json::to_string(step)?);
+        self.charge(size_of::<serde_json::Value>(), &path)?;
+        let mut converter = LuaToJsonConverter::new(lua, ConversionLimits::default());
+        converter.config_budget = Some(self);
+        let mut config = converter.convert(&LuaValue::Table(table), &path, 0)?;
+        if let Some(fields) = config.as_object_mut() {
+            // Count the materialized factory metadata as well as the injected name.
+            const NAME: &str = "_step_name";
+            self.charge(
+                size_of::<serde_json::Value>() + size_of::<String>() + NAME.len(),
+                &path,
+            )?;
+            self.charge(step.len(), &path)?;
+            fields.insert(
+                NAME.to_string(),
+                serde_json::Value::String(step.to_string()),
+            );
+            fields.remove("_node_type");
+        }
+        Ok(config)
+    }
 }
 
 /// Coerce a Lua value into a string for log output.

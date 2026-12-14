@@ -8,7 +8,7 @@ use tree_sitter::Node;
 pub(super) struct Names<'source> {
     source: &'source str,
     scopes: Vec<HashSet<String>>,
-    assigned_globals: HashSet<String>,
+    assigned_globals: Vec<HashSet<String>>,
 }
 
 impl<'source> Names<'source> {
@@ -16,7 +16,7 @@ impl<'source> Names<'source> {
         Self {
             source,
             scopes: vec![HashSet::new()],
-            assigned_globals: HashSet::new(),
+            assigned_globals: vec![HashSet::new()],
         }
     }
 
@@ -32,17 +32,35 @@ impl<'source> Names<'source> {
         self.scopes.pop();
     }
 
+    // A closure can read earlier assignments, but defining it does not run it.
+    pub(super) fn open_function(&mut self) {
+        self.open_scope();
+        self.assigned_globals.push(HashSet::new());
+    }
+
+    pub(super) fn close_function(&mut self) {
+        self.close_scope();
+        self.assigned_globals.pop();
+    }
+
     /// Whether `name` is a visible local or a global assigned earlier.
     pub(super) fn is_known(&self, name: &str) -> bool {
-        self.is_local(name) || self.assigned_globals.contains(name)
+        self.is_local(name)
+            || self
+                .assigned_globals
+                .iter()
+                .rev()
+                .any(|set| set.contains(name))
     }
 
     /// Record an assignment to a bare identifier: a new global unless a local
     /// of that name is visible.
     pub(super) fn assign(&mut self, target: Node<'_>) {
         let name = self.text(target);
-        if !self.is_local(name) {
-            self.assigned_globals.insert(name.to_string());
+        if !self.is_local(name)
+            && let Some(globals) = self.assigned_globals.last_mut()
+        {
+            globals.insert(name.to_string());
         }
     }
 

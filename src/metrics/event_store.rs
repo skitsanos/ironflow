@@ -71,6 +71,11 @@ impl EventStore for ObservedEventStore {
         self.observe(StorageOperation::DeleteRun, result)
     }
 
+    async fn delete_unadmitted_run(&self, run_id: &str) -> StorageResult<usize> {
+        let result = self.inner.delete_unadmitted_run(run_id).await;
+        self.observe(StorageOperation::DeleteRun, result)
+    }
+
     async fn delete_incarnation(&self, run_id: &str, incarnation: &str) -> StorageResult<usize> {
         let result = self.inner.delete_incarnation(run_id, incarnation).await;
         self.observe(StorageOperation::DeleteRun, result)
@@ -145,6 +150,24 @@ mod tests {
             "ironflow_storage_failures_total{store=\"event\",operation=\"list_events\",error_kind=\"backend\"} 1"
         ));
         assert!(!encoded.contains("if100-secret"));
+    }
+
+    #[tokio::test]
+    async fn observed_deletion_fences_empty_streams_but_preserves_new_owners() {
+        use crate::engine::events::RunEventType;
+        use crate::engine::types::RunStatus;
+        use crate::storage::event_store::MemoryEventStore;
+
+        let store =
+            observe_event_store(Arc::new(MemoryEventStore::new()), Arc::new(Metrics::new()));
+        let event = || RunEvent::run("run", "flow", RunEventType::RunStarted, RunStatus::Running);
+        assert_eq!(store.delete_unadmitted_run("run").await.unwrap(), 0);
+        assert!(store.publish(event()).await.is_err());
+        store.begin_incarnation("run", "new").await.unwrap();
+        store.publish_as(event(), "new").await.unwrap();
+        assert_eq!(store.delete_unadmitted_run("run").await.unwrap(), 0);
+        assert_eq!(store.list_since("run", None, 1).await.unwrap().len(), 1);
+        store.publish_as(event(), "new").await.unwrap();
     }
 
     /// The engine reaches the configured store through this wrapper, so it

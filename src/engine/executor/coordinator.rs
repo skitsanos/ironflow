@@ -201,7 +201,7 @@ impl RunCoordinator {
     }
 
     async fn supervise(
-        &self,
+        &mut self,
         mut cancel: watch::Receiver<ExecutionSignal>,
     ) -> Result<Option<ChildRunResult>> {
         // Run execution against a cloned receiver so this supervisor retains
@@ -212,41 +212,47 @@ impl RunCoordinator {
         let workers = CooperativeWorkerSet::new();
         let depth = self.child_link.as_ref().map_or(0, ChildLink::depth);
         let deadline = self.child_link.as_ref().and_then(ChildLink::deadline);
+        // Never publish through the unscoped store, even if cancellation
+        // wins before the first poll of admission.
+        let events = self.events.take();
         let execution = with_run_worker_set(
             workers.clone(),
             with_run_scope(
                 depth,
                 self.task_metrics().cloned(),
-                with_inherited_deadline(deadline, self.run(&mut execution_cancel)),
+                with_inherited_deadline(deadline, async {
+                    if let Some(events) = events {
+                        self.admit_events(events).await;
+                    }
+                    self.run(&mut execution_cancel).await
+                }),
             ),
         );
         let mut execution = Box::pin(AssertUnwindSafe(execution).catch_unwind());
-        let outcome = tokio::select! {
+        let result = tokio::select! {
             biased;
-            outcome = stop_requested(&mut cancel) => outcome,
-            execution = &mut execution => {
-                let execution_outcome = match execution {
-                    Ok(outcome) => outcome,
-                    Err(payload) => {
-                    let message = panic_message(payload.as_ref());
-                    drop(payload);
-                    let message = self
-                        .execution_overlay
-                        .redact_diagnostic_async(message)
-                        .await;
-                    error!(run_id = %self.run_id, panic = %message, "Workflow coordinator caught a panic");
-                    ExecutionOutcome::Infrastructure(anyhow::anyhow!(
-                        "workflow execution panicked: {message}"
-                    ))
-                    }
-                };
-                // Re-read the authoritative typed signal after `run` settles.
-                // This closes the select window where cancellation and lease
-                // loss become ready together; infrastructure always wins.
-                cancel.borrow().outcome().unwrap_or(execution_outcome)
-            },
+            outcome = stop_requested(&mut cancel) => Ok(outcome),
+            execution = &mut execution => execution,
         };
         drop(execution);
+        let outcome = match result {
+            Ok(outcome) => outcome,
+            Err(payload) => {
+                let message = panic_message(payload.as_ref());
+                drop(payload);
+                let message = self
+                    .execution_overlay
+                    .redact_diagnostic_async(message)
+                    .await;
+                error!(run_id = %self.run_id, panic = %message, "Workflow coordinator caught a panic");
+                ExecutionOutcome::Infrastructure(anyhow::anyhow!(
+                    "workflow execution panicked: {message}"
+                ))
+            }
+        };
+        // Re-read the authoritative signal after execution settles: lease
+        // loss outranks simultaneous cancellation.
+        let outcome = cancel.borrow().outcome().unwrap_or(outcome);
         // Cancellation drops the async execution future immediately, but a
         // cooperative blocking worker may still be removing temporary output.
         // Do not complete the RunHandle (and release API admission) before it

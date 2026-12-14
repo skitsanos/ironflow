@@ -806,7 +806,6 @@ async fn postgres_event_store_obeys_cursor_contract_and_classifies_failures() {
 
 #[cfg(feature = "postgres")]
 fn postgres_database_url() -> Option<String> {
-    dotenvy::dotenv().ok();
     std::env::var("DATABASE_URL")
         .ok()
         .filter(|url| url.starts_with("postgres://") || url.starts_with("postgresql://"))

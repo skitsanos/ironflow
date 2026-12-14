@@ -41,6 +41,19 @@ async fn classes_are_not_part_of_the_speaker_name() {
 }
 
 #[tokio::test]
+async fn vtt_markup_and_inline_timestamps_leave_comparisons_intact() {
+    let cues = parse(
+        "WEBVTT\n\n00:00.000 --> 00:01.000 align:start\n\
+         <v.loud Alice><c.red>2 < 3</c> <00:00.500><i>5 > 4</i></v>\n",
+        true,
+    )
+    .await;
+    assert_eq!(cues.len(), 1);
+    assert_eq!(cues[0].speaker.as_deref(), Some("Alice"));
+    assert_eq!(cues[0].text, "2 < 3 5 > 4");
+}
+
+#[tokio::test]
 async fn captions_without_a_voice_span_stay_unlabelled() {
     // The unlabelled path has to keep working: a caption-only transcript
     // still parses, with no speaker rather than an empty one.

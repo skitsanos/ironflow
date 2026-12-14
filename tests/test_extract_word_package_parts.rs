@@ -145,6 +145,68 @@ async fn main_document_and_its_parts_follow_the_relationships() {
 }
 
 #[tokio::test]
+async fn word_namespaces_preserve_runs_cells_and_related_parts_in_every_format() {
+    let mut parts = relocated(office("officeDocument"));
+    let main = &mut parts
+        .iter_mut()
+        .find(|(path, _)| path == "doc/main.xml")
+        .unwrap()
+        .1;
+    *main = main.replace(
+        "</w:body>",
+        "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body>",
+    );
+    let mut alternate = parts.clone();
+    let mut default_ns = parts.clone();
+    for (_, xml) in &mut alternate {
+        *xml = xml
+            .replace("xmlns:w=", "xmlns:word=")
+            .replace("w:", "word:");
+    }
+    for (_, xml) in &mut default_ns {
+        // Attributes still require a prefix even with a default namespace.
+        *xml = xml.replace("<w:", "<").replace("</w:", "</").replace(
+            "xmlns:w=",
+            "xmlns=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w=",
+        );
+    }
+    for format in ["text", "markdown", "json"] {
+        let config = json!({"format": format, "comments_key": "comments"});
+        let expected = run(&parts, config.clone()).await.unwrap();
+        assert_eq!(expected["comments"][0]["anchored_text"], "Real body");
+        if format == "json" {
+            let blocks = &expected["content"]["blocks"];
+            assert_eq!(blocks[0]["runs"][0]["bold"], true);
+            assert_eq!(
+                blocks[1]["rows"][0]["cells"][0]["paragraphs"][0]["text"],
+                "Cell"
+            );
+        } else {
+            assert!(expected["content"].as_str().unwrap().contains("Cell"));
+        }
+        for variant in [&alternate, &default_ns] {
+            assert_eq!(
+                run(variant, config.clone()).await.unwrap(),
+                expected,
+                "{format}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn foreign_word_lookalikes_are_ignored_and_namespace_scope_is_restored() {
+    let main = document(
+        "<w:p xmlns:w=\"urn:other\"><w:r><w:t>Foreign</w:t></w:r></w:p>\
+         <w:p><w:r xmlns:x=\"urn:other\"><x:t>Wrong</x:t><w:rPr><w:b x:val=\"0\"/></w:rPr>\
+         <w:t>Real</w:t></w:r></w:p>",
+    );
+    let parts = [("word/document.xml".to_owned(), main)];
+    let output = run(&parts, json!({"format": "markdown"})).await.unwrap();
+    assert_eq!(output["content"], "**Real**");
+}
+
+#[tokio::test]
 async fn unsafe_or_ambiguous_package_relationships_fail_the_step() {
     let main = office("officeDocument");
     let cases = [

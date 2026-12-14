@@ -12,7 +12,7 @@ use crate::util::sensitive_url::redact_sensitive_text;
 use super::super::AppState;
 use super::super::errors::AppError;
 use super::super::webhook_signature::SignatureVerificationError;
-use super::helpers::{flow_file_load_error, resolve_flow_path};
+use super::helpers::{flow_file_load_error, has_json_content_type};
 use super::types::RunFlowResponse;
 
 /// POST /webhooks/{name}
@@ -38,7 +38,6 @@ pub async fn run_webhook(
             }
         })?;
 
-    let path = resolve_flow_path(webhook.flow(), &state)?;
     let mut initial_ctx = if body.is_empty() {
         Context::new()
     } else {
@@ -47,6 +46,8 @@ pub async fn run_webhook(
                 "webhook request body must use an application/json content type".to_string(),
             ));
         }
+        crate::util::json_integers::check_run_input(&body)
+            .map_err(|message| AppError::BadRequest(message.into()))?;
         Json::<Context>::from_bytes(&body)
             .map(|Json(context)| context)
             .map_err(|_| {
@@ -70,6 +71,12 @@ pub async fn run_webhook(
     // budget even when the eventual run is refused.
     let run_permit = crate::api::acquire_run_permit(&state.lifecycle, state.metrics.as_deref())?;
     let flow_load_permit = crate::api::acquire_flow_load_permit(state.metrics.as_deref())?;
+    let (path, flow_load_permit) = super::resolve_admitted_flow_path(
+        webhook.flow().to_owned(),
+        state.flows_dir.clone(),
+        flow_load_permit,
+    )
+    .await?;
     // Parse off the async runtime so a pathological flow cannot pin a worker
     // thread and stall the whole server (IF-038).
     let registry = state.registry.clone();
@@ -128,25 +135,6 @@ pub async fn run_webhook(
         flow_name,
         status: run_info.status.to_string(),
     }))
-}
-
-fn has_json_content_type(headers: &axum::http::HeaderMap) -> bool {
-    let Some(content_type) = headers
-        .get(axum::http::header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-    else {
-        return false;
-    };
-    let media_type = content_type
-        .split(';')
-        .next()
-        .unwrap_or_default()
-        .trim()
-        .to_ascii_lowercase();
-    media_type == "application/json"
-        || media_type
-            .strip_prefix("application/")
-            .is_some_and(|subtype| subtype.ends_with("+json"))
 }
 
 #[cfg(test)]

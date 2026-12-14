@@ -754,6 +754,7 @@ pub async fn assert_delete_is_scoped_to_the_removed_incarnation(
     events.publish_as(first.clone(), "new").await.unwrap();
 
     assert_eq!(events.delete_incarnation(run_id, "old").await.unwrap(), 0);
+    assert_eq!(events.delete_unadmitted_run(run_id).await.unwrap(), 0);
     assert_eq!(
         events
             .delete_orphaned_incarnation(run_id, Some("old"))

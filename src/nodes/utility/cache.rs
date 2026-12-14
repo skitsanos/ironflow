@@ -176,6 +176,10 @@ impl Node for CacheGetNode {
             .get("output_key")
             .and_then(|v| v.as_str())
             .unwrap_or("cached_value");
+        anyhow::ensure!(
+            output_key != "cache_hit",
+            "cache_get: output_key 'cache_hit' is reserved"
+        );
 
         let backend = config
             .get("backend")
@@ -188,7 +192,12 @@ impl Node for CacheGetNode {
                 let cache_dir = cache_dir_from_config(config);
                 run_tracked_blocking_step(move |execution| {
                     execution.checkpoint()?;
-                    let entry = read_file_entry(&cache_dir, &key)?;
+                    let entry = read_file_entry(
+                        &cache_dir,
+                        &key,
+                        &execution,
+                        crate::util::limits::max_file_bytes(),
+                    )?;
                     execution.checkpoint()?;
                     Ok(entry.map(|e| e.value))
                 })
@@ -247,17 +256,31 @@ fn write_file_entry(
     .map_err(|e| anyhow::anyhow!("Failed to write cache file '{}': {:#}", path.display(), e))
 }
 
-fn read_file_entry(cache_dir: &str, key: &str) -> Result<Option<CacheEntry>> {
+fn read_file_entry(
+    cache_dir: &str,
+    key: &str,
+    execution: &ExecutionControl,
+    limit: u64,
+) -> Result<Option<CacheEntry>> {
+    use crate::util::bounded_read::{open_regular_file, read_capped_controlled};
     let path = cache_file_path(cache_dir, key);
-
-    if !path.exists() {
-        return Ok(None);
-    }
-
-    let data = std::fs::read_to_string(&path)
-        .map_err(|e| anyhow::anyhow!("Failed to read cache file '{}': {}", path.display(), e))?;
-
-    let entry: CacheEntry = serde_json::from_str(&data)
+    let file = match open_regular_file(&path, "cache_get") {
+        Ok(file) => file,
+        Err(e)
+            if e.downcast_ref::<std::io::Error>()
+                .is_some_and(|err| err.kind() == std::io::ErrorKind::NotFound) =>
+        {
+            return Ok(None);
+        }
+        Err(e) => return Err(e),
+    };
+    let data = read_capped_controlled(
+        file,
+        limit,
+        "cache_get (IRONFLOW_MAX_FILE_BYTES)",
+        execution,
+    )?;
+    let entry: CacheEntry = serde_json::from_slice(&data)
         .map_err(|e| anyhow::anyhow!("Corrupt cache file '{}': {}", path.display(), e))?;
 
     if entry.schema_version != FILE_CACHE_VERSION || entry.key.as_deref() != Some(key) {
@@ -265,8 +288,7 @@ fn read_file_entry(cache_dir: &str, key: &str) -> Result<Option<CacheEntry>> {
     }
 
     if entry.is_expired() {
-        // Clean up expired file
-        let _ = std::fs::remove_file(&path);
+        // A concurrent rename may already have published a fresh entry at this path.
         return Ok(None);
     }
 

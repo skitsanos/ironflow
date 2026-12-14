@@ -144,5 +144,32 @@ async fn real_number_adjustments_in_a_glyph_array_are_word_spaces() {
         array((-250).into(), (-20).into()),
         operation("ET", vec![]),
     ];
-    assert_eq!(extract(page).await, "spaced words \nspaced words \n");
+    assert_eq!(extract(page).await, "spaced words\nspaced words\n");
+}
+
+#[tokio::test]
+async fn adjacent_text_arrays_and_strings_do_not_split_words() {
+    let array = |text: &str| {
+        operation(
+            "TJ",
+            vec![Object::Array(vec![Object::string_literal(text)])],
+        )
+    };
+    for name in ["F1", "F3"] {
+        let line = |runs: Vec<_>| {
+            let mut page = vec![operation("BT", vec![]), font(name, 12.0)];
+            page.extend(runs);
+            page.push(operation("ET", vec![]));
+            page
+        };
+        let whole = extract(line(vec![show("invoice paid")])).await;
+        assert_eq!(whole, "invoice paid\n");
+        for runs in [
+            vec![array("in"), array("voice "), array("paid")],
+            vec![array("in"), show("voice"), array(" paid")],
+            vec![show("in"), array("voice"), show(" paid")],
+        ] {
+            assert_eq!(extract(line(runs)).await, whole);
+        }
+    }
 }

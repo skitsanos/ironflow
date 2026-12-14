@@ -1,8 +1,9 @@
 #!/usr/bin/env bun
 
 import { createHash } from "node:crypto";
+import type { FileSink } from "bun";
 import { hostname, platform, arch, cpus, totalmem } from "node:os";
-import { mkdir, readdir, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 
 export interface TimeMetrics {
@@ -203,7 +204,7 @@ async function runMeasured(
   const child = Bun.spawn(["/usr/bin/time", ...timeArgs, ...workerArgs], {
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...process.env, IRONFLOW_ARTIFACT_DIR: artifactDir, RUST_LOG: "off" },
+    env: { ...process.env, IRONFLOW_ARTIFACT_BACKEND: "local", IRONFLOW_ARTIFACT_DIR: artifactDir, RUST_LOG: "off" },
   });
   const [stdout, stderr, exitCode] = await Promise.all([
     new Response(child.stdout).text(),
@@ -216,13 +217,27 @@ async function runMeasured(
   return { ...JSON.parse(stdout.trim()), ...parseTimeOutput(stderr, os) };
 }
 
+export function builtWorker(messages: string): string {
+  const paths = messages.split("\n").filter(Boolean).map(line => JSON.parse(line))
+    .filter(event => event.reason === "compiler-artifact" &&
+      event.target.name === "extraction_benchmark_worker" && event.target.kind.includes("example"))
+    .map(event => event.executable);
+  if (paths.length !== 1 || !paths[0]) throw new Error("Cargo did not report one benchmark worker");
+  return paths[0];
+}
+
 async function main() {
   const root = resolve(import.meta.dir, "..");
   const options = parseOptions(Bun.argv.slice(2), root);
-  const worker = join(root, "target/release/examples/extraction_benchmark_worker");
-  if (!options.skipBuild) {
-    await command(["cargo", "build", "--release", "--example", "extraction_benchmark_worker"], root);
-  } else if (!(await stat(worker).catch(() => undefined))) {
+  let worker: string;
+  if (options.skipBuild) {
+    const metadata = JSON.parse(await command(["cargo", "metadata", "--format-version", "1", "--no-deps"], root));
+    worker = join(metadata.target_directory, "release/examples/extraction_benchmark_worker");
+  } else {
+    worker = builtWorker(await command(["cargo", "build", "--message-format=json-render-diagnostics",
+      "--release", "--example", "extraction_benchmark_worker"], root));
+  }
+  if (!(await stat(worker).catch(() => undefined))) {
     throw new Error(`release worker does not exist: ${worker}`);
   }
   if (!(await stat(options.fixtures).catch(() => undefined))) {
@@ -259,21 +274,26 @@ async function main() {
   sources.unshift({ label: "baseline/empty", node: "baseline" });
 
   await mkdir(dirname(options.output), { recursive: true });
-  const runRoot = `${options.output}.work`;
-  await mkdir(runRoot, { recursive: true });
-  const output = Bun.file(options.output).writer();
   const machine = await machineMetadata(root, worker);
+  const runRoot = await mkdtemp(`${options.output}.work-`);
+  const report = join(runRoot, "report.jsonl");
+  let output: FileSink | undefined;
   let batchNumber = 0;
   try {
+    output = Bun.file(report).writer({ mode: 0o600 });
     for (const concurrency of options.concurrency) {
       for (let repetition = 1; repetition <= options.repetitions; repetition++) {
         for (const source of sources) {
           const batchId = `${String(batchNumber++).padStart(5, "0")}-${concurrency}-${repetition}`;
-          const records = await Promise.all(
+          const settled = await Promise.allSettled(
             Array.from({ length: concurrency }, (_, slot) =>
               runMeasured(worker, source, join(runRoot, batchId, String(slot))),
             ),
           );
+          const records = settled.map(result => {
+            if (result.status === "rejected") throw result.reason;
+            return result.value;
+          });
           const batchPeak = records.reduce(
             (sum, record) => sum + Number(record.peak_rss_bytes),
             0,
@@ -296,9 +316,16 @@ async function main() {
         }
       }
     }
+    const completed = output;
+    output = undefined;
+    await completed.end();
+    await rename(report, options.output);
   } finally {
-    await output.end();
-    await rm(runRoot, { recursive: true, force: true });
+    try {
+      await output?.end();
+    } finally {
+      await rm(runRoot, { recursive: true, force: true });
+    }
   }
   console.log(`wrote ${options.output}`);
 }

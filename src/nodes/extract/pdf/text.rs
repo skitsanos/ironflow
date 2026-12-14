@@ -141,9 +141,6 @@ fn collect(
                     budget,
                     depth + 1,
                 )?;
-                if let Some(output) = output.as_deref_mut() {
-                    output.push(" ", budget)?;
-                }
             }
             Object::Integer(_) | Object::Real(_) => {
                 let adjustment = match operand {

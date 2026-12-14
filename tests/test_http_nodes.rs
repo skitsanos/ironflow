@@ -357,6 +357,36 @@ async fn http_get_retries_configured_status_before_returning_success() {
     handle.join().unwrap();
 }
 
+#[tokio::test]
+async fn http_request_polls_only_listed_success_statuses_within_budget() {
+    use serde_json::json;
+
+    let registry = NodeRegistry::with_builtins();
+    let node = registry.get("http_request").unwrap();
+    let pending = (202, "Accepted", vec![], r#"{"ready":false}"#);
+    let ready = (200, "OK", vec![], r#"{"ready":true}"#);
+    for (statuses, responses, expected) in [
+        (json!([202]), vec![pending.clone(), ready.clone()], 200),
+        (json!(["202"]), vec![pending.clone(), ready], 200),
+        (json!([202]), vec![pending.clone(), pending.clone()], 202),
+        (json!([429]), vec![pending.clone()], 202),
+        (json!([]), vec![pending], 202),
+    ] {
+        let attempts = responses.len();
+        let (url, handle) = spawn_sequence_mock_server(responses);
+        let config = json!({
+            "method": "GET", "url": url, "output_key": "poll",
+            "retry_statuses": statuses, "status_retries": 1, "status_retry_backoff": 0.01
+        });
+        let output = node.execute(&config, &empty_ctx()).await.unwrap();
+        assert_eq!(output["poll_status"], expected);
+        assert_eq!(output["poll_success"], true);
+        assert_eq!(output["poll_attempts"], attempts);
+        assert_eq!(output["poll_data"]["ready"], expected == 200);
+        handle.join().unwrap();
+    }
+}
+
 // ==================== http_post ====================
 
 #[tokio::test]

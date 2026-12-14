@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{Result, anyhow, bail};
 use rmcp::model::{
@@ -10,6 +10,7 @@ use rmcp::model::{
 };
 use rmcp::service::{PeerRequestOptions, RoleClient, RunningService};
 use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard};
+use tokio::time::Instant;
 use uuid::Uuid;
 
 use crate::nodes::child_process::ChildProcessGuard;
@@ -193,23 +194,22 @@ impl SessionManager {
         let now = Instant::now();
         let mut sessions = self.lock_sessions()?;
         let expired = self.prune_expired(&mut sessions, now);
-        let stored = sessions
-            .get_mut(handle)
-            .ok_or_else(|| anyhow!("mcp_client: unknown or expired session handle '{handle}'"))?;
-        stored.last_used = now;
-        let session = Arc::clone(&stored.session);
+        let session = sessions.get_mut(handle).map(|stored| {
+            stored.last_used = now;
+            Arc::clone(&stored.session)
+        });
         drop(sessions);
         schedule_close(expired);
-        Ok(session)
+        session.ok_or_else(|| anyhow!("mcp_client: unknown or expired session handle '{handle}'"))
     }
 
     pub(super) async fn lease(
         self: &Arc<Self>,
         handle: &str,
-        deadline: tokio::time::Instant,
+        deadline: Instant,
     ) -> Result<SessionLease> {
         let session = self.lookup(handle)?.lock_owned().await;
-        if tokio::time::Instant::now() >= deadline {
+        if Instant::now() >= deadline {
             bail!("mcp_client: timed out waiting for session");
         }
         // A prior operation may have closed or invalidated this handle while we waited.
@@ -243,7 +243,11 @@ impl SessionManager {
     ) -> Vec<Arc<AsyncMutex<McpSession>>> {
         let expired = sessions
             .iter()
-            .filter(|(_, stored)| now.duration_since(stored.last_used) >= self.ttl)
+            // Never wait on a lease while holding the registry lock.
+            .filter(|(_, stored)| {
+                now.duration_since(stored.last_used) >= self.ttl
+                    && stored.session.try_lock().is_ok()
+            })
             .map(|(handle, _)| handle.clone())
             .collect::<Vec<_>>();
         expired
@@ -266,6 +270,12 @@ impl SessionLease {
     }
 
     pub(super) fn disarm(mut self) {
+        // Restart idle time before releasing the lease to a waiting action.
+        if let Ok(mut sessions) = self.manager.sessions.lock()
+            && let Some(stored) = sessions.get_mut(&self.handle)
+        {
+            stored.last_used = Instant::now();
+        }
         self.armed = false;
     }
 }

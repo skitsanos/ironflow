@@ -58,7 +58,8 @@ jobs:
       - name: Check hook and gate script syntax
         run: |
           sh -n .githooks/pre-commit
-          bash -n .githooks/pre-push scripts/integration_gate.sh
+          bash -n .githooks/pre-push
+          bash -n scripts/integration_gate.sh
       - name: Lint workflows
         uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2
 
@@ -183,10 +184,10 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.5
-      # Only the binaries with feature-gated tests: storage backends, the TLS
+      # The library and the binaries with feature-gated tests: storage backends, the TLS
       # boundary, the CLI and scheduler cases behind `postgres`, and the CJK
       # document renders. The default job already ran everything else.
-      - run: bun --no-env-file scripts/test_rust_targets.ts --features postgres,redis,cjk-fonts --test storage --test storage_postgres --test storage_redis --test library_tls_boundaries --test cli --test scheduler --test documents -- --test-threads=1
+      - run: bun --no-env-file scripts/test_rust_targets.ts --features postgres,redis,cjk-fonts --lib --test storage --test storage_postgres --test storage_redis --test library_tls_boundaries --test cli --test scheduler --test documents -- --test-threads=1
       - name: TLS-only storage and certificate rejection
         run: bun --no-env-file scripts/test_store_tls.ts target/debug/ironflow
 

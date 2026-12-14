@@ -37,6 +37,31 @@ async fn get(directory: &Path, key: &str) -> anyhow::Result<Context> {
 }
 
 #[tokio::test]
+async fn cache_hit_cannot_shadow_the_payload() {
+    let dir = tempfile::tempdir().unwrap();
+    let reg = NodeRegistry::with_builtins();
+    for backend in ["memory", "file"] {
+        let config = json!({"backend":backend,"cache_dir":dir.path(),"key":"reserved-cache-name","output_key":"cache_hit","value":"ready"});
+        for populated in [false, true] {
+            if populated {
+                reg.get("cache_set")
+                    .unwrap()
+                    .execute(&config, &Context::new())
+                    .await
+                    .unwrap();
+            }
+            let err = reg
+                .get("cache_get")
+                .unwrap()
+                .execute(&config, &Context::new())
+                .await
+                .unwrap_err();
+            assert!(err.to_string().contains("reserved"));
+        }
+    }
+}
+
+#[tokio::test]
 async fn punctuation_keys_do_not_replace_each_other() {
     let directory = tempfile::tempdir().unwrap();
     set(directory.path(), "report:a/b", json!("slash value"), None).await;
@@ -184,7 +209,10 @@ async fn expiry_and_overwrite_only_affect_the_matching_key() {
     set(directory.path(), "a/b", json!("expired"), Some(0)).await;
     set(directory.path(), "a?b", json!("retained"), None).await;
     assert_miss(&get(directory.path(), "a/b").await.unwrap());
-    assert!(!fixture::entry_path(directory.path(), "a/b").exists());
+    assert!(fixture::entry_path(directory.path(), "a/b").exists());
+    let (a, b) = tokio::join!(get(directory.path(), "a/b"), get(directory.path(), "a/b"));
+    assert_miss(&a.unwrap());
+    assert_miss(&b.unwrap());
     assert_eq!(
         get(directory.path(), "a?b").await.unwrap()["cached_value"],
         "retained"

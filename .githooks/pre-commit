@@ -45,5 +45,6 @@ fi
 if printf '%s\n' "$staged_paths" | grep -Eq '^(\.githooks/|scripts/integration_gate\.sh$)'; then
   echo "IronFlow pre-commit: checking shell syntax"
   sh -n .githooks/pre-commit
-  bash -n .githooks/pre-push scripts/integration_gate.sh
+  bash -n .githooks/pre-push
+  bash -n scripts/integration_gate.sh
 fi

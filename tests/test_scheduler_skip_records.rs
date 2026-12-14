@@ -25,6 +25,32 @@ mod redis_support;
 #[path = "support/postgres.rs"]
 mod postgres_support;
 
+#[cfg(feature = "postgres")]
+#[test]
+fn postgres_fixture_requires_explicit_environment() {
+    const CHILD: &str = "IRONFLOW_TEST_DOTENV_PROBE";
+    if std::env::var_os(CHILD).is_some() {
+        assert!(postgres_support::PostgresStateTest::from_env("probe").is_none());
+        std::fs::write("checked", "").unwrap();
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join(".env"),
+        "DATABASE_URL=postgres://example.invalid/fixture\n",
+    )
+    .unwrap();
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .current_dir(dir.path())
+        .env_remove("DATABASE_URL")
+        .env_remove("IRONFLOW_POSTGRES_TEST_REQUIRED")
+        .env(CHILD, "1")
+        .arg("postgres_fixture_requires_explicit_environment")
+        .status()
+        .unwrap();
+    assert!(status.success() && dir.path().join("checked").exists());
+}
+
 const NAME: &str = "report";
 
 /// What one replica's executor answers. It never touches a store: the

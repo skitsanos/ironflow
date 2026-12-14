@@ -40,6 +40,60 @@ async fn retries_only_the_failed_batch_for_transient_statuses() {
 }
 
 #[tokio::test]
+async fn body_timeout_retries_only_the_stalled_batch_in_order() {
+    let server = Server::start(Fixture {
+        stall_body: true,
+        fail_call: Some(2),
+        ..Default::default()
+    })
+    .await;
+    let mut config = server.config("openai");
+    config["batch_size"] = json!(2);
+    config["batch_retries"] = json!(1);
+    config["timeout"] = json!(0.5);
+    let node = NodeRegistry::with_builtins().get("ai_embed").unwrap();
+    let output = node.execute(&config, &inputs()).await.unwrap();
+    let calls = server.calls();
+    assert_eq!(calls.len(), 4);
+    assert_eq!(calls[0]["input"], json!(["0 input.", "1 input."]));
+    assert_eq!(calls[1]["input"], json!(["2 input.", "3 input."]));
+    assert_eq!(calls[1], calls[2]);
+    assert_eq!(calls[3]["input"], json!(["4 input."]));
+    assert_eq!(
+        output["embed_embeddings"],
+        json!([[0.0, 1.0], [1.0, 1.0], [2.0, 1.0], [3.0, 1.0], [4.0, 1.0]])
+    );
+}
+
+#[tokio::test]
+async fn body_timeout_respects_retry_budget_and_step_deadline() {
+    use ironflow::util::execution::with_execution_deadline;
+    use tokio::time::{Duration, Instant};
+
+    let node = NodeRegistry::with_builtins().get("ai_embed").unwrap();
+    for (retries, deadline_ms, attempts, expected) in [
+        (0, None, 1, "response body timed out"),
+        (1, None, 2, "response body timed out"),
+        (1, Some(750), 1, "step deadline exceeded"),
+    ] {
+        let server = Server::start(Fixture {
+            stall_body: true,
+            ..Default::default()
+        })
+        .await;
+        let mut config = server.config("openai");
+        config["batch_retries"] = json!(retries);
+        config["timeout"] = json!(0.5);
+        let deadline = deadline_ms.map(|ms| Instant::now() + Duration::from_millis(ms));
+        let error = with_execution_deadline(deadline, node.execute(&config, &inputs()))
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains(expected), "{error:#}");
+        assert_eq!(server.calls().len(), attempts);
+    }
+}
+
+#[tokio::test]
 async fn permanent_errors_and_retry_exhaustion_stop_without_partial_output_or_secret_echoes() {
     let registry = NodeRegistry::with_builtins();
     for (status, attempts) in [(400, 1), (401, 1), (403, 1), (413, 1), (501, 1), (429, 3)] {

@@ -22,9 +22,9 @@ use anyhow::{Context, Result};
 /// opening a reader-only FIFO with no writer cannot pin an async executor or a
 /// detached blocking worker before the regular-file check rejects it.
 pub(crate) fn open_regular_file(path: &Path, what: &str) -> Result<File> {
-    let file = open_file_no_follow(path).map_err(|error| {
-        anyhow::anyhow!(
-            "{what}: failed to read '{}': failed to open file: {error}",
+    let file = open_file_no_follow(path).with_context(|| {
+        format!(
+            "{what}: failed to read '{}': failed to open file",
             path.display()
         )
     })?;

@@ -39,6 +39,9 @@ impl StepDeadline {
         F: Future,
     {
         match self.expires_at {
+            // Tokio polls the inner future first. Attempt bookkeeping may
+            // already have spent the entire budget before this poll (IF-281).
+            Some(expires_at) if Instant::now() >= expires_at => Err(()),
             Some(expires_at) => match tokio::time::timeout_at(expires_at, future).await {
                 // `timeout_at` cannot interrupt a future that monopolizes its
                 // poll. Check again after it returns so such work cannot be

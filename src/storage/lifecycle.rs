@@ -25,7 +25,8 @@ pub struct DeletedRun {
 /// once it has admitted another one (IF-214). The state store reports that
 /// incarnation when it records it; otherwise the admission read before the
 /// state delete stands in for it, and that read also guards the sweep of
-/// orphaned events.
+/// orphaned events. An observed absence is itself a guard: a newly admitted
+/// stream must survive even if neither store knew the old owner (IF-282).
 pub async fn delete_run(
     state: &dyn StateStore,
     events: &dyn EventStore,
@@ -34,9 +35,11 @@ pub async fn delete_run(
     let seen = events.admitted_incarnation(run_id).await?;
     match state.delete_run_reporting(run_id).await {
         Ok(deleted) => {
+            #[cfg(test)]
+            super::race_tests::pause().await;
             match deleted.incarnation.as_deref().or(seen.as_deref()) {
                 Some(incarnation) => events.delete_incarnation(run_id, incarnation).await?,
-                None => events.delete_run(run_id).await?,
+                None => events.delete_unadmitted_run(run_id).await?,
             };
             Ok(())
         }

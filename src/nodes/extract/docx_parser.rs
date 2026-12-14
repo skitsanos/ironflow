@@ -18,7 +18,7 @@ pub(super) use numbering::parse_numbering_defs;
 pub(super) use stories::{parse_docx_notes, parse_docx_story};
 pub(super) use styles::{Flags, StyleSheet, parse_styles};
 pub(super) use theme::parse_theme_colors;
-pub(super) use xml::{XmlDocument, visit_attributes};
+pub(super) use xml::{WordXml, XmlDocument, visit_attributes};
 
 use super::resource::Budget;
 

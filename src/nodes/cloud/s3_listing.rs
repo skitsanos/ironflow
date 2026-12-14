@@ -150,11 +150,14 @@ impl Node for S3ListBucketsNode {
 
     async fn execute(&self, config: &serde_json::Value, ctx: &Context) -> Result<NodeOutput> {
         let output_key = resolve_output_key(config);
+        let cursor = resolve_optional(config, "continuation_token", None, ctx)
+            .filter(|token| !token.is_empty());
         let client = build_s3_client(config, ctx).await?;
         let page_limit = PageByteLimit::current();
         let page_bytes = page_limit.limit();
         let response = client
             .list_buckets()
+            .set_continuation_token(cursor.clone())
             .customize()
             .interceptor(page_limit)
             .send()
@@ -163,6 +166,13 @@ impl Node for S3ListBucketsNode {
                 refusal("s3_list_buckets", &error, page_bytes).unwrap_or_else(|| error.into())
             })?;
 
+        let next = response
+            .continuation_token()
+            .filter(|token| !token.is_empty());
+        anyhow::ensure!(
+            next.is_none() || next != cursor.as_deref(),
+            "s3_list_buckets: repeated continuation token"
+        );
         let mut buckets = Vec::new();
         for item in response.buckets() {
             let creation_date = item
@@ -176,6 +186,14 @@ impl Node for S3ListBucketsNode {
         }
 
         let mut output = NodeOutput::new();
+        output.insert(
+            format!("{}_truncated", output_key),
+            serde_json::json!(next.is_some()),
+        );
+        output.insert(
+            format!("{}_next_continuation_token", output_key),
+            serde_json::json!(next.unwrap_or_default()),
+        );
         output.insert(
             format!("{}_count", output_key),
             serde_json::json!(buckets.len()),

@@ -5,7 +5,7 @@ use quick_xml::events::{BytesStart, Event};
 
 use super::super::resource::Budget;
 use super::blocks::FALLBACK;
-use super::visit_attributes;
+use super::{WordXml, visit_attributes};
 
 pub(super) struct AnchorCollector<'set, 'id> {
     comment_ids: &'set HashSet<&'id str>,
@@ -31,30 +31,33 @@ impl<'set, 'id> AnchorCollector<'set, 'id> {
     pub(super) fn observe(
         &mut self,
         event: &Event<'_>,
-        version: quick_xml::XmlVersion,
+        scope: WordXml<'_>,
         budget: &mut Budget<'_>,
     ) -> Result<()> {
         budget.charge_item("DOCX document comment-range events")?;
         let is_empty = matches!(event, Event::Empty(_));
         match event {
-            Event::Start(event) if event.name().as_ref() == FALLBACK => {
+            Event::Start(event) if scope.element(event.name()).as_ref() == FALLBACK => {
                 self.fallback_depth = self.fallback_depth.saturating_add(1);
             }
-            Event::End(event) if event.name().as_ref() == FALLBACK => {
+            Event::End(event) if scope.element(event.name()).as_ref() == FALLBACK => {
                 self.fallback_depth = self.fallback_depth.saturating_sub(1);
             }
             _ if self.fallback_depth > 0 => {}
-            Event::Start(event) | Event::Empty(event) => match event.name().as_ref() {
-                "w:commentRangeStart" => self.update_ranges(event, true, version, budget)?,
-                "w:commentRangeEnd" => self.update_ranges(event, false, version, budget)?,
+            Event::Start(event) | Event::Empty(event) => match scope.element(event.name()).as_ref()
+            {
+                "w:commentRangeStart" => self.update_ranges(event, true, scope, budget)?,
+                "w:commentRangeEnd" => self.update_ranges(event, false, scope, budget)?,
                 "w:t" => self.in_text = !is_empty,
                 _ => {}
             },
             Event::Text(event) if self.in_text && !self.open.is_empty() => {
                 self.append_text(event.as_ref(), budget)?;
             }
-            Event::End(event) if event.name().as_ref() == "w:t" => self.in_text = false,
-            Event::End(event) if event.name().as_ref() == "w:p" => {
+            Event::End(event) if scope.element(event.name()).as_ref() == "w:t" => {
+                self.in_text = false
+            }
+            Event::End(event) if scope.element(event.name()).as_ref() == "w:p" => {
                 self.append_text("\n", budget)?
             }
             Event::Eof if !self.open.is_empty() => {
@@ -99,13 +102,13 @@ impl<'set, 'id> AnchorCollector<'set, 'id> {
         &mut self,
         event: &BytesStart<'_>,
         insert: bool,
-        version: quick_xml::XmlVersion,
+        scope: WordXml<'_>,
         budget: &mut Budget<'_>,
     ) -> Result<()> {
         visit_attributes(
             event,
             "word/document.xml",
-            version,
+            scope,
             budget,
             |key, value, budget| {
                 if key != b"w:id" {

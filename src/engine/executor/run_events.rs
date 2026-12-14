@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use tokio::sync::RwLock;
 use tracing::{warn, warn_span};
 
 use crate::engine::events::RunEvent;
@@ -45,6 +46,31 @@ struct IncarnationEvents {
 pub(super) struct Admission {
     pub(super) events: Arc<dyn EventStore>,
     pub(super) warning: Option<String>,
+}
+
+impl super::coordinator::RunCoordinator {
+    /// The heartbeat and supervisor own the run throughout admission and
+    /// the optional warning write, before any task can publish (IF-280).
+    pub(super) async fn admit_events(&mut self, events: Arc<dyn EventStore>) {
+        let admission = begin(
+            &events,
+            &self.run_id,
+            &self.lease_owner,
+            self.metrics.as_ref(),
+        )
+        .await;
+        self.events = Some(admission.events);
+        if let Some(warning) = admission.warning {
+            record_warning(
+                self.store.as_ref(),
+                &self.run_id,
+                &self.lease_owner,
+                &self.ctx,
+                warning,
+            )
+            .await;
+        }
+    }
 }
 
 /// Admit `incarnation` as the publisher for `run_id` and return the store
@@ -130,12 +156,12 @@ pub(super) async fn record_warning(
     store: &dyn StateStore,
     run_id: &str,
     owner: &str,
-    ctx: &mut Context,
+    ctx: &RwLock<Arc<Context>>,
     warning: String,
 ) {
     let warning = serde_json::Value::String(warning);
     let update = Context::from([(EVENT_STREAM_WARNING_KEY.to_string(), warning.clone())]);
-    ctx.insert(EVENT_STREAM_WARNING_KEY.to_string(), warning);
+    Arc::make_mut(&mut *ctx.write().await).insert(EVENT_STREAM_WARNING_KEY.to_string(), warning);
     let written = tokio::time::timeout(
         WARNING_WRITE_TIMEOUT,
         store.update_ctx_owned(run_id, &update, owner),
@@ -175,6 +201,10 @@ impl EventStore for IncarnationEvents {
 
     async fn delete_run(&self, run_id: &str) -> StorageResult<usize> {
         self.inner.delete_run(run_id).await
+    }
+
+    async fn delete_unadmitted_run(&self, run_id: &str) -> StorageResult<usize> {
+        self.inner.delete_unadmitted_run(run_id).await
     }
 
     async fn delete_incarnation(&self, run_id: &str, incarnation: &str) -> StorageResult<usize> {

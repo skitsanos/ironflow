@@ -12,7 +12,7 @@ pub(in crate::nodes::extract) fn parse_numbering_defs<R: BufRead>(
     budget: &mut Budget<'_>,
 ) -> Result<HashMap<String, bool>> {
     use quick_xml::events::Event;
-    let mut reader = quick_xml::Reader::from_reader(xml);
+    let mut reader = quick_xml::NsReader::from_reader(xml);
     reader.config_mut().check_comments = true;
     let mut buf = Vec::new();
     let mut abstract_defs = HashMap::<String, bool>::new();
@@ -27,29 +27,24 @@ pub(in crate::nodes::extract) fn parse_numbering_defs<R: BufRead>(
             anyhow::anyhow!("extract_word: invalid word/numbering.xml: {error}")
         })?;
         let event = document.decode(event, budget)?;
+        let scope = document.word_xml(reader.resolver());
         match event {
             Event::Start(ref event) | Event::Empty(ref event) => {
-                let name = event.name().as_ref().to_string();
-                match name.as_str() {
+                let name = scope.element(event.name());
+                match name.as_ref() {
                     "w:abstractNum" => {
                         current_abstract_id = attribute_value(
                             event,
                             b"w:abstractNumId",
                             "word/numbering.xml",
-                            document.version(),
+                            scope,
                             budget,
                         )?;
                     }
                     "w:numFmt" => {
                         if let (Some(id), Some(value)) = (
                             &current_abstract_id,
-                            attribute_value(
-                                event,
-                                b"w:val",
-                                "word/numbering.xml",
-                                document.version(),
-                                budget,
-                            )?,
+                            attribute_value(event, b"w:val", "word/numbering.xml", scope, budget)?,
                         ) {
                             abstract_defs.insert(id.clone(), value != "bullet" && value != "none");
                         }
@@ -59,20 +54,14 @@ pub(in crate::nodes::extract) fn parse_numbering_defs<R: BufRead>(
                             event,
                             b"w:numId",
                             "word/numbering.xml",
-                            document.version(),
+                            scope,
                             budget,
                         )?;
                     }
                     "w:abstractNumId" => {
                         if let (Some(num_id), Some(abstract_id)) = (
                             &current_num_id,
-                            attribute_value(
-                                event,
-                                b"w:val",
-                                "word/numbering.xml",
-                                document.version(),
-                                budget,
-                            )?,
+                            attribute_value(event, b"w:val", "word/numbering.xml", scope, budget)?,
                         ) {
                             num_to_abstract.insert(num_id.clone(), abstract_id);
                         }
@@ -81,7 +70,7 @@ pub(in crate::nodes::extract) fn parse_numbering_defs<R: BufRead>(
                 }
             }
             Event::End(ref event) => {
-                let name = event.name().as_ref().to_string();
+                let name = scope.element(event.name());
                 if name == "w:abstractNum" {
                     current_abstract_id = None;
                 } else if name == "w:num" {
@@ -111,7 +100,7 @@ mod tests {
 
     #[tokio::test]
     async fn resolves_ordered_and_bulleted_numbering_instances() {
-        let xml = r#"<w:numbering xmlns:w="urn:test">
+        let xml = r#"<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
                     <w:abstractNum w:abstractNumId="10">
                         <w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/></w:lvl>
                     </w:abstractNum>

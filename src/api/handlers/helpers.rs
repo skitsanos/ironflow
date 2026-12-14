@@ -28,6 +28,25 @@ pub(super) fn flow_file_load_error(path: &str, error: &anyhow::Error) -> AppErro
     AppError::BadRequest(FLOW_FILE_LOAD_ERROR.to_string())
 }
 
+pub(super) fn has_json_content_type(headers: &axum::http::HeaderMap) -> bool {
+    let Some(content_type) = headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+    else {
+        return false;
+    };
+    let media_type = content_type
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase();
+    media_type == "application/json"
+        || media_type
+            .strip_prefix("application/")
+            .is_some_and(|subtype| subtype.ends_with("+json"))
+}
+
 pub(super) fn decode_base64_source(b64: &str) -> Result<String, AppError> {
     let max_bytes = crate::util::limits::max_flow_source_bytes();
     let decoded_bytes = canonical_base64_decoded_len(b64)?;

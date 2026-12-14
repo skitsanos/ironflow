@@ -12,7 +12,6 @@ pub struct PostgresStateTest {
 
 impl PostgresStateTest {
     pub fn from_env(label: &str) -> Option<Self> {
-        dotenvy::dotenv().ok();
         let required = std::env::var("IRONFLOW_POSTGRES_TEST_REQUIRED")
             .is_ok_and(|value| matches!(value.as_str(), "1" | "true" | "TRUE" | "yes" | "YES"));
         let url = std::env::var("DATABASE_URL")

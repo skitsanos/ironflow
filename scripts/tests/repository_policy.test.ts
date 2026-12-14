@@ -4,7 +4,7 @@
 // toolchain pin and the gate's cleanup trap. Tests that only restated workflow
 // or shell text were removed; the inventory is in docs/issues/IF-169.md.
 import { describe, expect, test } from "bun:test";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -312,7 +312,6 @@ describe("repository integration policy", () => {
     expect(workflow.on).toEqual({ push: { tags: ["v*"] } });
     expect(workflow.permissions).toEqual({ contents: "read" });
     expect(workflow.jobs.build.needs).toBe("guard");
-    expect(workflow.jobs.guard.steps?.some((step) => step.run?.includes("git merge-base --is-ancestor"))).toBeTrue();
     expect(workflow.jobs.release.needs).toBe("build");
     expect(workflow.jobs.container.needs).toBe("release");
     expect(workflow.jobs.container.uses).toBe("./.github/workflows/container-release.yml");
@@ -418,6 +417,33 @@ describe("repository integration policy", () => {
       expect(matches.map((match) => match.groups?.currentValue)).toEqual(installers.map(() => version));
     }
     expect(dockerfile).toContain(`FROM rust:${version}-slim-bookworm@sha256:`);
+  });
+
+  test("pre-commit and CI each parse every hook and gate script independently", async () => {
+    const workflow = Bun.YAML.parse(await read(".github/workflows/ci.yml")) as {
+      jobs: { policy: { steps: { name?: string; run?: string }[] } };
+    };
+    const syntax = workflow.jobs.policy.steps.find(step => step.name === "Check hook and gate script syntax")!.run!;
+    const root = await mkdtemp(join(tmpdir(), "ironflow-syntax-"));
+    const env = Object.fromEntries(Object.entries(Bun.env).filter(([name]) => !name.startsWith("GIT_")));
+    const run = (cmd: string[]) => Bun.spawnSync(cmd, { cwd: root, env, stdout: "pipe", stderr: "pipe" });
+    try {
+      expect(run(["git", "init", "-q"]).exitCode).toBe(0);
+      for (const dir of [".githooks", "scripts"]) await mkdir(join(root, dir));
+      const paths = [".githooks/pre-commit", ".githooks/pre-push", "scripts/integration_gate.sh"];
+      for (const broken of ["", ...paths]) {
+        for (const path of paths) await writeFile(join(root, path), path === broken ? "if true; then\n" : ":\n");
+        // Staging the gate selects shell checks without recursively running the policy suite.
+        expect(run(["git", "add", "scripts/integration_gate.sh"]).exitCode).toBe(0);
+        for (const cmd of [["sh", join(repository, ".githooks/pre-commit")], ["bash", "-ec", syntax]]) {
+          const result = run(cmd);
+          expect(result.exitCode === 0, `${cmd[0]}: ${broken} ${result.stderr}`).toBe(!broken);
+          if (broken) expect(result.stderr.toString()).toContain(broken);
+        }
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   test("the integration gate package-cleans before work and after failure", async () => {

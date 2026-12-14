@@ -9,7 +9,7 @@ tree, `OFL.txt` in the release archives, `fonts-OFL.txt` in the image).
 This file is generated from `Cargo.lock` by
 `bun --no-env-file scripts/third_party_notices.ts write`; do not edit it by
 hand. It covers every crate reachable from IronFlow through normal or build
-dependencies with all Cargo features enabled (554 crates), so it also lists
+dependencies with all Cargo features enabled (551 crates), so it also lists
 crates that only the `-full` archives and the container image include. Rows
 carry no version: the exact versions linked into a binary are those in the
 `Cargo.lock` of the source revision it was built from. Where a crate offers
@@ -191,7 +191,6 @@ at the listed source.
 | font-types | MIT OR Apache-2.0 | MIT | https://github.com/googlefonts/fontations |
 | fontique | Apache-2.0 OR MIT | MIT | https://github.com/linebender/parley |
 | form_urlencoded | MIT OR Apache-2.0 | MIT | https://github.com/servo/rust-url |
-| fs_extra | MIT | MIT | https://github.com/webdesus/fs_extra |
 | futures | MIT OR Apache-2.0 | MIT | https://github.com/rust-lang/futures-rs |
 | futures-channel | MIT OR Apache-2.0 | MIT | https://github.com/rust-lang/futures-rs |
 | futures-core | MIT OR Apache-2.0 | MIT | https://github.com/rust-lang/futures-rs |
@@ -518,7 +517,6 @@ at the listed source.
 | walkdir | Unlicense/MIT | MIT | https://github.com/BurntSushi/walkdir |
 | want | MIT | MIT | https://github.com/seanmonstar/want |
 | wasi | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | MIT | https://github.com/bytecodealliance/wasi |
-| wasip2 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | MIT | https://github.com/bytecodealliance/wasi-rs |
 | wasm-bindgen | MIT OR Apache-2.0 | MIT | https://github.com/wasm-bindgen/wasm-bindgen |
 | wasm-bindgen-futures | MIT OR Apache-2.0 | MIT | https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/futures |
 | wasm-bindgen-macro | MIT OR Apache-2.0 | MIT | https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/macro |
@@ -552,7 +550,6 @@ at the listed source.
 | windows_x86_64_gnullvm | MIT OR Apache-2.0 | MIT | https://github.com/microsoft/windows-rs |
 | windows_x86_64_msvc | MIT OR Apache-2.0 | MIT | https://github.com/microsoft/windows-rs |
 | winnow | MIT | MIT | https://github.com/winnow-rs/winnow |
-| wit-bindgen | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | MIT | https://github.com/bytecodealliance/wit-bindgen |
 | wnaf | Apache-2.0 OR MIT | MIT | https://github.com/RustCrypto/elliptic-curves |
 | write-fonts | MIT OR Apache-2.0 | MIT | https://github.com/googlefonts/fontations |
 | writeable | Unicode-3.0 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
@@ -599,7 +596,7 @@ Each license below applies to the crates whose "Used under" column names it.
 
 ### MIT
 
-Used by 468 crates.
+Used by 465 crates.
 
 ```text
 MIT License

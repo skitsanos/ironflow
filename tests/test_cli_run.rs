@@ -4,6 +4,10 @@ use std::process::Command;
 use tempfile::tempdir;
 
 fn run_flow(source: &str) -> std::process::Output {
+    run_with_args(source, &[])
+}
+
+fn run_with_args(source: &str, args: &[&str]) -> std::process::Output {
     let temp = tempdir().expect("create temporary CLI test directory");
     let flow_path = temp.path().join("flow.lua");
     let store_path = temp.path().join("runs");
@@ -14,8 +18,37 @@ fn run_flow(source: &str) -> std::process::Output {
         .arg(&flow_path)
         .arg("--store-dir")
         .arg(&store_path)
+        .args(args)
         .output()
         .expect("run ironflow CLI")
+}
+
+#[test]
+fn cli_integer_range_is_checked_before_execution() {
+    let source = "return Flow.new('ids')";
+    for id in [
+        "18446744073709551616",
+        "18446744073709551617",
+        "-9223372036854775809",
+    ] {
+        let input = format!(r#"{{"id":{id}}}"#);
+        let output = run_with_args(source, &["--context", &input]);
+        assert!(!output.status.success());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("JSON integer outside"), "{stderr}");
+        assert!(!String::from_utf8_lossy(&output.stdout).contains("Run ID:"));
+    }
+    let input = r#"{"ids":[-9223372036854775808,18446744073709551615,"18446744073709551617"]}"#;
+    let output = run_with_args(source, &["--context", input]);
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    for id in [
+        "-9223372036854775808",
+        "18446744073709551615",
+        r#""18446744073709551617""#,
+    ] {
+        assert!(stdout.contains(id), "{stdout}");
+    }
 }
 
 #[test]

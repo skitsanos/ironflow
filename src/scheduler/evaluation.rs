@@ -241,23 +241,45 @@ fn earliest(a: Option<civil::DateTime>, b: Option<civil::DateTime>) -> Option<ci
     }
 }
 
-/// One line per tick for the instants a catch-up superseded, however many:
-/// a week of missed minutes must not become ten thousand warnings.
-fn log_superseded(name: &str, decisions: &[Decision], by: &str, more: bool) {
+fn superseded_range(decisions: &[Decision]) -> Option<(&str, &str, usize)> {
     let mut superseded = decisions
         .iter()
         .filter(|decision| matches!(decision.outcome, Outcome::Superseded { .. }));
-    let Some(first) = superseded.next() else {
+    let first = superseded.next()?.key.as_str();
+    let (last, count) = superseded.fold((first, 1), |(_, n), d| (d.key.as_str(), n + 1));
+    Some((first, last, count))
+}
+
+fn log_superseded(name: &str, decisions: &[Decision], by: &str, more: bool) {
+    let Some((first, last, count)) = superseded_range(decisions) else {
         return;
     };
-    let last = superseded.next_back().unwrap_or(first);
     tracing::warn!(
         schedule = %name,
-        superseded = 2 + superseded.count(),
-        from = %first.key,
-        to = %last.key,
+        superseded = count,
+        from = %first,
+        to = %last,
         superseded_by = %by,
         more_on_later_ticks = more,
         "skipping missed instants: at catch-up only the most recent one is decided"
     );
+}
+
+#[test]
+fn count_only_superseded_decisions() {
+    let mut list = vec![Decision {
+        schedule: String::new(),
+        key: String::new(),
+        outcome: Outcome::NotClaimed,
+    }];
+    assert_eq!(superseded_range(&list), None);
+    for i in 1..=4 {
+        let key = i.to_string();
+        list.push(Decision {
+            schedule: String::new(),
+            key: key.clone(),
+            outcome: Outcome::Superseded { by: "5".into() },
+        });
+        assert_eq!(superseded_range(&list), Some(("1", key.as_str(), i)));
+    }
 }

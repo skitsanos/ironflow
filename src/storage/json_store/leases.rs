@@ -22,61 +22,6 @@ pub(super) struct LeaseRecord {
 }
 
 impl JsonStateStore {
-    pub(super) async fn delete_run_with_lease_lock(&self, run_id: &str) -> StorageResult<()> {
-        let run_id = run_id.to_string();
-        self.with_lease_lock(move |store| async move {
-            let _lock = store.lock.write().await;
-            let mut catalog = super::catalog::CatalogTransaction::begin(&store).await?;
-            let run_name = Self::run_name(&run_id);
-            let summary_name = Self::summary_name(&run_id);
-            store.directory.inspect_regular(&summary_name).await?;
-            if store.directory.inspect_regular(&run_name).await? == FileState::Missing {
-                catalog.mark_dirty().await?;
-                store.directory.remove_regular(&summary_name).await?;
-                store
-                    .remove_from_catalog_best_effort(&run_id, catalog)
-                    .await;
-                store
-                    .run_leases
-                    .remove_regular(&lease_name(&run_id))
-                    .await?;
-                return Err(StorageError::not_found(format_args!(
-                    "Run '{run_id}' not found"
-                )));
-            }
-            // A record the decoder rejects cannot prove it is terminal, so
-            // only a live lease keeps it from being deleted (IF-181).
-            let terminal = match store.read_run_or_decode_error(&run_id).await? {
-                Ok(info) => info.status.is_terminal(),
-                Err(error) => {
-                    tracing::debug!(run_id, %error, "deleting a run record that cannot be decoded");
-                    false
-                }
-            };
-            if !terminal && store.lease_blocks_deletion(&run_id).await? {
-                return Err(StorageError::conflict(format_args!(
-                    "Run '{run_id}' is still executing"
-                )));
-            }
-            catalog.mark_dirty().await?;
-            store.directory.remove_regular(&summary_name).await?;
-            if !store.directory.remove_regular(&run_name).await? {
-                return Err(StorageError::not_found(format_args!(
-                    "Run '{run_id}' not found"
-                )));
-            }
-            store
-                .remove_from_catalog_best_effort(&run_id, catalog)
-                .await;
-            store
-                .run_leases
-                .remove_regular(&lease_name(&run_id))
-                .await?;
-            Ok(())
-        })
-        .await
-    }
-
     pub(super) async fn init_run_with_lease(
         &self,
         run_id: &str,
@@ -228,7 +173,7 @@ impl JsonStateStore {
     /// Whether a lease still protects a non-terminal run from deletion. A
     /// lease the decoder rejects does not: no owner can renew it or write
     /// under it, because every owned operation reads it first (IF-220).
-    async fn lease_blocks_deletion(&self, run_id: &str) -> StorageResult<bool> {
+    pub(super) async fn lease_blocks_deletion(&self, run_id: &str) -> StorageResult<bool> {
         match self.read_lease(run_id).await {
             Ok(lease) => {
                 Ok(lease.is_some_and(|lease| lease.expires_micros > unix_micros(Timestamp::now())))

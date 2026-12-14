@@ -72,7 +72,7 @@ async fn outer_actual_text_replaces_nested_glyphs_once_without_extra_breaks() {
 }
 
 #[tokio::test]
-async fn empty_actual_text_suppresses_content_and_plain_pdf_keeps_legacy_spacing() {
+async fn empty_actual_text_suppresses_content_and_plain_pdf_keeps_positioned_spaces() {
     let (mut doc, _, _) = document(vec![
         show("visible"),
         marked(text_string("")),
@@ -95,7 +95,7 @@ async fn empty_actual_text_suppresses_content_and_plain_pdf_keeps_legacy_spacing
     ]);
     assert_eq!(
         extract(&mut doc).await.unwrap(),
-        "visible\nsecond\nthird fourth tail \n"
+        "visible\nsecond\nthird fourth tail\n"
     );
 }
 
