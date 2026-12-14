@@ -1,0 +1,4 @@
+interface:
+  display_name: "IronFlow Authoring"
+  short_description: "Write and verify IronFlow Lua workflows"
+  default_prompt: "Use $ironflow-authoring to build or repair an IronFlow Lua workflow and verify it with an offline fixture."

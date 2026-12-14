@@ -1,6 +1,8 @@
 mod artifacts;
+mod contracts;
 mod inspect;
 mod list;
+mod luals;
 mod nodes;
 mod run;
 mod serve;

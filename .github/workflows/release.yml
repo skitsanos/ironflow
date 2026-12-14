@@ -93,33 +93,47 @@ jobs:
       - name: Build release binary
         run: cargo build --locked --release --target ${{ matrix.platform.target }} ${{ matrix.suffix == '-full' && '--features postgres,redis,cjk-fonts' || '' }}
 
+      - name: Stage portable authoring skill
+        shell: bash
+        run: |
+          mkdir -p ironflow-authoring/agents
+          cp .agents/skills/ironflow-authoring/SKILL.md ironflow-authoring/
+          cp .agents/skills/ironflow-authoring/agents/openai.yaml ironflow-authoring/agents/
+          git archive HEAD LICENSE examples/catalog.json examples/README.md 'examples/*.lua' 'docs/nodes/*.md' |
+            tar -xf - -C ironflow-authoring
+
       - name: Package (unix)
         if: runner.os != 'Windows'
-        run: tar czf "$ARCHIVE.tar.gz" LICENSE THIRD_PARTY_LICENSES.md assets/fonts/OFL.txt -C target/${{ matrix.platform.target }}/release ironflow
+        run: tar czf "$ARCHIVE.tar.gz" LICENSE THIRD_PARTY_LICENSES.md assets/fonts/OFL.txt ironflow-authoring -C target/${{ matrix.platform.target }}/release ironflow
 
       - name: Package (windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Compress-Archive -Path "target/${{ matrix.platform.target }}/release/ironflow.exe", "LICENSE", "THIRD_PARTY_LICENSES.md", "assets/fonts/OFL.txt" -DestinationPath "$env:ARCHIVE.zip"
+        run: Compress-Archive -Path "target/${{ matrix.platform.target }}/release/ironflow.exe", "LICENSE", "THIRD_PARTY_LICENSES.md", "assets/fonts/OFL.txt", "ironflow-authoring" -DestinationPath "$env:ARCHIVE.zip"
 
-      - name: Verify archived project license (unix)
+      - name: Verify archived project license and skill (unix)
         if: runner.os != 'Windows'
         shell: bash
-        run: tar -xOzf "$ARCHIVE.tar.gz" LICENSE | cmp LICENSE -
+        run: |
+          for file in LICENSE ironflow-authoring/{SKILL.md,agents/openai.yaml,examples/catalog.json}; do
+            tar -xOzf "$ARCHIVE.tar.gz" "$file" | cmp "$file" -
+          done
 
-      - name: Verify archived project license (windows)
+      - name: Verify archived project license and skill (windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path "$env:ARCHIVE.zip").Path)
           try {
-            $entry = $zip.GetEntry("LICENSE")
-            if (!$entry) { throw "Missing LICENSE in archive" }
-            $stream = $entry.Open()
-            try { $actual = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
-            finally { $stream.Dispose() }
-            if ($actual -ne (Get-FileHash LICENSE -Algorithm SHA256).Hash) {
-              throw "Archived LICENSE differs from the checkout"
+            foreach ($file in "LICENSE", "ironflow-authoring/SKILL.md", "ironflow-authoring/agents/openai.yaml", "ironflow-authoring/examples/catalog.json") {
+              $entry = $zip.GetEntry($file)
+              if (!$entry) { throw "Missing $file in archive" }
+              $stream = $entry.Open()
+              try { $actual = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+              finally { $stream.Dispose() }
+              if ($actual -ne (Get-FileHash $file -Algorithm SHA256).Hash) {
+                throw "Archived $file differs from the checkout"
+              }
             }
           } finally { $zip.Dispose() }
 

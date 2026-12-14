@@ -67,11 +67,11 @@ test("the archive guard validates the checked-out tag and manifest on main befor
   }
 });
 
-test.skipIf(!Bun.which("pwsh"))("Windows release checks the actual ZIP license bytes", async () => {
+test.skipIf(!Bun.which("pwsh"))("Windows release checks ZIP license and authoring skill bytes", async () => {
   const workflow = Bun.YAML.parse(await Bun.file(join(import.meta.dir, "../../.github/workflows/release.yml")).text()) as {
     jobs: { build: { steps: { name?: string; run?: string }[] } };
   };
-  const verify = workflow.jobs.build.steps.find(step => step.name === "Verify archived project license (windows)")!;
+  const verify = workflow.jobs.build.steps.find(step => step.name === "Verify archived project license and skill (windows)")!;
   const root = await mkdtemp(join(tmpdir(), "ironflow-zip-"));
   try {
     await writeFile(join(root, "LICENSE"), "original\r\n");
@@ -84,7 +84,14 @@ test.skipIf(!Bun.which("pwsh"))("Windows release checks the actual ZIP license b
       if (error) expect(result.stderr.toString()).toContain(error);
     };
     check("Compress-Archive other test.zip", "Missing LICENSE");
-    check("Compress-Archive LICENSE test.zip -Force");
+    check("Compress-Archive LICENSE test.zip -Force", "Missing ironflow-authoring/SKILL.md");
+    const skill = join(root, "ironflow-authoring");
+    for (const file of ["SKILL.md", "examples/catalog.json", "agents/openai.yaml"]) {
+      await Bun.write(join(skill, file), file);
+    }
+    check("Compress-Archive -Path LICENSE,ironflow-authoring -DestinationPath test.zip -Force");
+    await writeFile(join(skill, "SKILL.md"), "modified");
+    check("", "Archived ironflow-authoring/SKILL.md differs");
     await writeFile(join(root, "LICENSE"), "modified");
     check("", "Archived LICENSE differs");
   } finally {

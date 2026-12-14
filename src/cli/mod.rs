@@ -91,7 +91,7 @@ pub enum Commands {
         store_dir: PathBuf,
     },
 
-    /// List available nodes
+    /// List nodes, describe their outputs or generate LuaLS definitions
     Nodes(NodesArgs),
 
     /// Inspect or prune content-addressed workflow artifacts
