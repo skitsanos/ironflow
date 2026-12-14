@@ -4,6 +4,16 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing stable tag with no published release (dispatch from main)
+        required: true
+        type: string
+
+concurrency:
+  group: release-${{ inputs.release_tag || github.ref_name }}
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
@@ -15,6 +25,10 @@ permissions:
 jobs:
   guard:
     name: Verify stable tag, manifest and main ancestry
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    outputs:
+      tag: ${{ steps.verify.outputs.tag }}
+      revision: ${{ steps.verify.outputs.revision }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -25,14 +39,22 @@ jobs:
         with:
           bun-version: 1.4.5
       - name: Verify release tag before building archives
+        id: verify
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: bun --no-env-file scripts/tag_container_release.ts --check-tag
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          mode=--check-tag
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then mode=--resolve-tag; fi
+          revision=$(bun --no-env-file scripts/tag_container_release.ts "$mode")
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
 
   build:
     name: Build ${{ matrix.platform.target }}${{ matrix.suffix }}
     needs: guard
     runs-on: ${{ matrix.platform.os }}
+    env:
+      ARCHIVE: ironflow-${{ needs.guard.outputs.tag }}-${{ matrix.platform.target }}${{ matrix.suffix }}
     strategy:
       matrix:
         # Each target is built twice: default features and the "-full"
@@ -51,6 +73,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.guard.outputs.revision }}
 
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
@@ -71,34 +95,44 @@ jobs:
 
       - name: Package (unix)
         if: runner.os != 'Windows'
-        run: tar czf ironflow-${{ github.ref_name }}-${{ matrix.platform.target }}${{ matrix.suffix }}.tar.gz LICENSE THIRD_PARTY_LICENSES.md assets/fonts/OFL.txt -C target/${{ matrix.platform.target }}/release ironflow
+        run: tar czf "$ARCHIVE.tar.gz" LICENSE THIRD_PARTY_LICENSES.md assets/fonts/OFL.txt -C target/${{ matrix.platform.target }}/release ironflow
 
       - name: Package (windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Compress-Archive -Path "target/${{ matrix.platform.target }}/release/ironflow.exe", "LICENSE", "THIRD_PARTY_LICENSES.md", "assets/fonts/OFL.txt" -DestinationPath "ironflow-${{ github.ref_name }}-${{ matrix.platform.target }}${{ matrix.suffix }}.zip"
+        run: Compress-Archive -Path "target/${{ matrix.platform.target }}/release/ironflow.exe", "LICENSE", "THIRD_PARTY_LICENSES.md", "assets/fonts/OFL.txt" -DestinationPath "$env:ARCHIVE.zip"
 
-      - name: Verify archived project license
+      - name: Verify archived project license (unix)
+        if: runner.os != 'Windows'
         shell: bash
-        env:
-          ARCHIVE: ironflow-${{ github.ref_name }}-${{ matrix.platform.target }}${{ matrix.suffix }}
+        run: tar -xOzf "$ARCHIVE.tar.gz" LICENSE | cmp LICENSE -
+
+      - name: Verify archived project license (windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
         run: |
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            unzip -p "$ARCHIVE.zip" LICENSE | cmp LICENSE -
-          else
-            tar -xOzf "$ARCHIVE.tar.gz" LICENSE | cmp LICENSE -
-          fi
+          $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path "$env:ARCHIVE.zip").Path)
+          try {
+            $entry = $zip.GetEntry("LICENSE")
+            if (!$entry) { throw "Missing LICENSE in archive" }
+            $stream = $entry.Open()
+            try { $actual = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+            finally { $stream.Dispose() }
+            if ($actual -ne (Get-FileHash LICENSE -Algorithm SHA256).Hash) {
+              throw "Archived LICENSE differs from the checkout"
+            }
+          } finally { $zip.Dispose() }
 
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ironflow-${{ matrix.platform.target }}${{ matrix.suffix }}
-          path: ironflow-${{ github.ref_name }}-${{ matrix.platform.target }}${{ matrix.suffix }}.*
+          path: ${{ env.ARCHIVE }}.*
           if-no-files-found: error
 
   release:
     name: Create GitHub Release
-    needs: build
+    needs: [guard, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -112,12 +146,26 @@ jobs:
       - name: Generate checksums
         run: |
           cd artifacts
+          set -- ironflow-*
+          test "$#" -eq 8
           sha256sum ironflow-* > checksums-sha256.txt
           cat checksums-sha256.txt
+
+      - name: Require the original tag and an unpublished version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.guard.outputs.tag }}
+          REVISION: ${{ needs.guard.outputs.revision }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)" = "$REVISION"
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "$TAG" <<< "$tags"; then echo "Release already exists: $TAG"; exit 1; fi
 
       - name: Create release
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         with:
+          tag_name: ${{ needs.guard.outputs.tag }}
+          target_commitish: ${{ needs.guard.outputs.revision }}
           generate_release_notes: true
           files: |
             artifacts/ironflow-*
@@ -125,11 +173,11 @@ jobs:
 
   container:
     name: Publish container version tags
-    needs: release
+    needs: [guard, release]
     permissions:
       contents: read
       packages: write
     uses: ./.github/workflows/container-release.yml
     with:
-      release_tag: ${{ github.ref_name }}
+      release_tag: ${{ needs.guard.outputs.tag }}
     secrets: inherit

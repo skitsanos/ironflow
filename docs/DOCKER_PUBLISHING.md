@@ -57,6 +57,14 @@ check blocks both GitHub and container publication. To run the guard locally
 with the tag and `origin/main` available, use
 `RELEASE_TAG=vX.Y.Z bun --no-env-file scripts/tag_container_release.ts --check-tag`.
 
+If an archive job failed before a GitHub release was created, keep the tag
+unchanged. After the workflow fix lands on `main`, dispatch
+`gh workflow run release.yml --ref main -f release_tag=vX.Y.Z`.
+Recovery validates the existing tag against main ancestry and the tagged
+manifest, then builds all eight archives from that exact revision, not the
+newer workflow checkout. Publication refuses a moved tag or existing release.
+For a container-only failure, use the promotion workflow instead.
+
 After publishing the archives and GitHub Release, the workflow calls
 [Container release tags](../.github/workflows/container-release.yml). It promotes
 the existing `sha-<release-commit>` image to `X.Y.Z` on both registries without

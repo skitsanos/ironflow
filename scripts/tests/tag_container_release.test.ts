@@ -15,7 +15,7 @@ test("the archive guard validates the checked-out tag and manifest on main befor
   const workflow = Bun.YAML.parse(await Bun.file(join(import.meta.dir, "../../.github/workflows/release.yml")).text()) as {
     jobs: { guard: { steps: { env?: Record<string, string>; run?: string }[] } };
   };
-  const guard = workflow.jobs.guard.steps.find(step => step.env?.RELEASE_TAG === "${{ github.ref_name }}")!;
+  const guard = workflow.jobs.guard.steps.find(step => step.env?.RELEASE_TAG)!;
   const root = await mkdtemp(join(tmpdir(), "ironflow-tag-guard-"));
   const env = { PATH: `${root}:${Bun.env.PATH}` };
   const git = (...args: string[]) => {
@@ -24,8 +24,10 @@ test("the archive guard validates the checked-out tag and manifest on main befor
       { cwd: root, env });
     expect(result.exitCode, result.stderr.toString()).toBe(0);
   };
-  const check = (tag: string, error?: string) => {
-    const result = Bun.spawnSync(["bash", "-ec", guard.run!], { cwd: root, env: { ...env, RELEASE_TAG: tag } });
+  const check = (tag: string, error?: string, event = "push") => {
+    const result = Bun.spawnSync(["bash", "-ec", guard.run!], { cwd: root, env: {
+      ...env, RELEASE_TAG: tag, GITHUB_EVENT_NAME: event, GITHUB_OUTPUT: join(root, "outputs"),
+    } });
     expect(result.exitCode, result.stderr.toString()).toBe(error ? 1 : 0);
     if (error) expect(result.stderr.toString()).toContain(error);
   };
@@ -47,14 +49,48 @@ test("the archive guard validates the checked-out tag and manifest on main befor
     git("commit", "-qam", "development");
     git("tag", "v1.2.5");
     check("v1.2.5", "origin/main");
+    check("v1.2.5", "origin/main", "workflow_dispatch");
     git("update-ref", "refs/remotes/origin/main", "HEAD");
     check("v1.2.5", "Cargo.toml version");
     check("v1.2.3", "checked-out commit");
+    check("v1.2.5", "Cargo.toml version", "workflow_dispatch");
+    check("v1.2.3-dev.1", "stable vX.Y.Z", "workflow_dispatch");
+    await writeFile(join(root, "outputs"), "");
+    check("v1.2.3", undefined, "workflow_dispatch");
+    const stable = Bun.spawnSync(["git", "rev-parse", "v1.2.3^{commit}"], { cwd: root, env });
+    expect(await Bun.file(join(root, "outputs")).text()).toBe(
+      `revision=${stable.stdout.toString().trim()}\ntag=v1.2.3\n`,
+    );
     expect(await Bun.file(join(root, "promotion-attempted")).exists()).toBeFalse();
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test.skipIf(!Bun.which("pwsh"))("Windows release checks the actual ZIP license bytes", async () => {
+  const workflow = Bun.YAML.parse(await Bun.file(join(import.meta.dir, "../../.github/workflows/release.yml")).text()) as {
+    jobs: { build: { steps: { name?: string; run?: string }[] } };
+  };
+  const verify = workflow.jobs.build.steps.find(step => step.name === "Verify archived project license (windows)")!;
+  const root = await mkdtemp(join(tmpdir(), "ironflow-zip-"));
+  try {
+    await writeFile(join(root, "LICENSE"), "original\r\n");
+    await writeFile(join(root, "other"), "other");
+    const check = (setup: string, error?: string) => {
+      const result = Bun.spawnSync(["pwsh", "-NoProfile", "-NonInteractive", "-Command",
+        `$ErrorActionPreference = "Stop"\n${setup}\n${verify.run}`],
+        { cwd: root, env: { ...process.env, ARCHIVE: "test" } });
+      expect(result.exitCode, result.stderr.toString()).toBe(error ? 1 : 0);
+      if (error) expect(result.stderr.toString()).toContain(error);
+    };
+    check("Compress-Archive other test.zip", "Missing LICENSE");
+    check("Compress-Archive LICENSE test.zip -Force");
+    await writeFile(join(root, "LICENSE"), "modified");
+    check("", "Archived LICENSE differs");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 30_000);
 
 test("only full sha256 digests are accepted", () => {
   const digest = `sha256:${"a".repeat(64)}`;

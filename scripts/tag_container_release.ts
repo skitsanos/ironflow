@@ -90,13 +90,14 @@ function verifyReleaseTag(tag: string) {
 async function main(): Promise<void> {
   const { version, releaseRevision } = verifyReleaseTag(process.env.RELEASE_TAG ?? "");
   const args = Bun.argv.slice(2);
-  if (args.length === 1 && args[0] === "--check-tag") {
-    if (command(["git", "rev-parse", "--verify", "HEAD"]) !== releaseRevision) {
+  if (args.length === 1 && (args[0] === "--check-tag" || args[0] === "--resolve-tag")) {
+    if (args[0] === "--check-tag" && command(["git", "rev-parse", "--verify", "HEAD"]) !== releaseRevision) {
       throw new Error("checked-out commit does not match the release tag");
     }
+    console.log(releaseRevision);
     return;
   }
-  if (args.length) throw new Error("expected no arguments or --check-tag");
+  if (args.length) throw new Error("expected no arguments, --check-tag or --resolve-tag");
   const explicitDigest = process.env.SOURCE_DIGEST || undefined;
   if (explicitDigest) requireDigest(explicitDigest);
 

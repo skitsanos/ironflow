@@ -304,18 +304,27 @@ describe("repository integration policy", () => {
         uses?: string;
         with?: Record<string, string>;
         secrets?: string;
-        needs?: string;
+        needs?: string | string[];
+        if?: string;
         permissions?: Record<string, string>;
-        steps?: Array<{ run?: string }>;
+        steps?: Array<{ uses?: string; with?: Record<string, string>; run?: string }>;
       }>;
     };
-    expect(workflow.on).toEqual({ push: { tags: ["v*"] } });
+    expect(Object.keys(workflow.on).sort()).toEqual(["push", "workflow_dispatch"]);
+    expect(workflow.on.push).toEqual({ tags: ["v*"] });
+    expect(workflow.on.workflow_dispatch).toMatchObject({ inputs: { release_tag: { required: true, type: "string" } } });
+    expect(workflow.jobs.guard.if).toBe("github.event_name == 'push' || github.ref == 'refs/heads/main'");
     expect(workflow.permissions).toEqual({ contents: "read" });
     expect(workflow.jobs.build.needs).toBe("guard");
-    expect(workflow.jobs.release.needs).toBe("build");
-    expect(workflow.jobs.container.needs).toBe("release");
+    expect(workflow.jobs.release.needs).toEqual(["guard", "build"]);
+    expect(workflow.jobs.container.needs).toEqual(["guard", "release"]);
+    const checkout = workflow.jobs.build.steps!.find(step => step.uses?.startsWith("actions/checkout@"));
+    expect(checkout?.with?.ref).toBe("${{ needs.guard.outputs.revision }}");
+    const publish = workflow.jobs.release.steps!.find(step => step.uses?.startsWith("softprops/action-gh-release@"));
+    expect(publish?.with?.tag_name).toBe("${{ needs.guard.outputs.tag }}");
+    expect(publish?.with?.target_commitish).toBe(checkout?.with?.ref);
     expect(workflow.jobs.container.uses).toBe("./.github/workflows/container-release.yml");
-    expect(workflow.jobs.container.with?.release_tag).toBe("${{ github.ref_name }}");
+    expect(workflow.jobs.container.with?.release_tag).toBe(publish?.with?.tag_name);
     expect(workflow.jobs.container.secrets).toBe("inherit");
     for (const [name, job] of Object.entries(workflow.jobs)) {
       expect(job.permissions ?? workflow.permissions, name).toEqual({
