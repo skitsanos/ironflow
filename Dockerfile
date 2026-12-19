@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Build the pinned helper on the digest-pinned official Rust image.
-FROM rust:1.100.1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS chef
+FROM rust:1.100.1-slim-bookworm@sha256:47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a AS chef
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
