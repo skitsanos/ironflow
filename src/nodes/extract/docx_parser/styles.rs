@@ -125,6 +125,7 @@ pub(in crate::nodes::extract) fn parse_styles<R: BufRead>(
         budget.charge_item("DOCX styles XML events")?;
         let event = reader
             .read_event_into(&mut buf)
+            .map_err(crate::util::xml::read_error)
             .map_err(|error| anyhow::anyhow!("extract_word: invalid {PART}: {error}"))?;
         match document.decode(event, budget)? {
             Event::Start(ref event) => {

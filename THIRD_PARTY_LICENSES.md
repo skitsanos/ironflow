@@ -9,7 +9,7 @@ tree, `OFL.txt` in the release archives, `fonts-OFL.txt` in the image).
 This file is generated from `Cargo.lock` by
 `bun --no-env-file scripts/third_party_notices.ts write`; do not edit it by
 hand. It covers every crate reachable from IronFlow through normal or build
-dependencies with all Cargo features enabled (551 crates), so it also lists
+dependencies with all Cargo features enabled (548 crates), so it also lists
 crates that only the `-full` archives and the container image include. Rows
 carry no version: the exact versions linked into a binary are those in the
 `Cargo.lock` of the source revision it was built from. Where a crate offers
@@ -403,7 +403,6 @@ at the listed source.
 | rustls-webpki | ISC | ISC | https://github.com/rustls/webpki |
 | rustversion | MIT OR Apache-2.0 | MIT | https://github.com/dtolnay/rustversion |
 | ryu | Apache-2.0 OR BSL-1.0 | Apache-2.0 | https://github.com/dtolnay/ryu |
-| same-file | Unlicense/MIT | MIT | https://github.com/BurntSushi/same-file |
 | schannel | MIT | MIT | https://github.com/steffengy/schannel-rs |
 | scopeguard | MIT OR Apache-2.0 | MIT | https://github.com/bluss/scopeguard |
 | sec1 | Apache-2.0 OR MIT | MIT | https://github.com/RustCrypto/formats |
@@ -514,7 +513,6 @@ at the listed source.
 | vello_cpu | Apache-2.0 OR MIT | MIT | https://github.com/linebender/vello |
 | version_check | MIT/Apache-2.0 | MIT | https://github.com/SergioBenitez/version_check |
 | vsimd | MIT | MIT | https://github.com/Nugine/simd |
-| walkdir | Unlicense/MIT | MIT | https://github.com/BurntSushi/walkdir |
 | want | MIT | MIT | https://github.com/seanmonstar/want |
 | wasi | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | MIT | https://github.com/bytecodealliance/wasi |
 | wasm-bindgen | MIT OR Apache-2.0 | MIT | https://github.com/wasm-bindgen/wasm-bindgen |
@@ -531,7 +529,6 @@ at the listed source.
 | weezl | MIT OR Apache-2.0 | MIT | https://github.com/image-rs/weezl |
 | which | MIT | MIT | https://github.com/harryfei/which-rs.git |
 | whoami | Apache-2.0 OR BSL-1.0 OR MIT | MIT | https://github.com/ardaku/whoami |
-| winapi-util | Unlicense OR MIT | MIT | https://github.com/BurntSushi/winapi-util |
 | windows-core | MIT OR Apache-2.0 | MIT | https://github.com/microsoft/windows-rs |
 | windows-implement | MIT OR Apache-2.0 | MIT | https://github.com/microsoft/windows-rs |
 | windows-interface | MIT OR Apache-2.0 | MIT | https://github.com/microsoft/windows-rs |
@@ -596,7 +593,7 @@ Each license below applies to the crates whose "Used under" column names it.
 
 ### MIT
 
-Used by 465 crates.
+Used by 462 crates.
 
 ```text
 MIT License

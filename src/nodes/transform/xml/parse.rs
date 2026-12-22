@@ -89,6 +89,7 @@ fn parse_xml_to_json(
         let event = decoder.decode(
             reader
                 .read_event()
+                .map_err(crate::util::xml::read_error)
                 .map_err(|error| anyhow::anyhow!("XML parse error: {error}"))?,
             &mut charge,
         )?;

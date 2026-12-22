@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use crate::nodes::child_process::ChildProcessGuard;
 
-use super::config::McpTransport;
+use super::config::{McpTransport, unsupported_protocol};
 
 const BACKGROUND_CLOSE_TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -54,9 +54,7 @@ impl McpSession {
     pub(super) fn validate_protocol(&self) -> Result<()> {
         let selected = self.server_info()?.protocol_version;
         if selected != ProtocolVersion::V_2025_11_25 {
-            bail!(
-                "mcp_client: server selected unsupported protocol version '{selected}'; expected 2025-11-25"
-            );
+            return Err(unsupported_protocol(&selected.to_string()));
         }
         Ok(())
     }

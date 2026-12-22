@@ -156,7 +156,7 @@ async fn tables_quotes_and_lists_within_the_limit_convert_as_before() {
     let list = html_to_markdown("<ul><li>a<ul><li>b<br>c</li></ul></li><li>d</li></ul>")
         .await
         .unwrap();
-    assert_eq!(list, "*   a\n    *   b\n        c\n*   d");
+    assert_eq!(list, "*   a\n    *   b  \n        c\n*   d");
 
     assert_eq!(
         extract_html(&wide_table(40, 3)).await.unwrap(),

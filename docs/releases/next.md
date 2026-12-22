@@ -4,6 +4,18 @@ The approved 1.24.0 changes are recorded in [1.24.0.md](1.24.0.md).
 Development versions remain prereleases until release-branch finalization;
 publication is verified separately.
 
-No additional unreleased changes are recorded yet.
+## Dependencies
+
+- Every direct crate is locked at its newest release, including `jsonschema`
+  0.67, `htmd` 0.8 and `quick-xml` 0.43. `calamine` still brings its own
+  `quick-xml` 0.42.
+- `html_to_markdown` and `extract_html` keep a `<br>` inside a list item as a
+  hard line break (two trailing spaces), as they already did elsewhere.
+- The DOCX and PPTX readers refuse XML that declares the same namespace prefix
+  twice on one element.
+- XML read errors still give the reason, such as an exceeded limit or a
+  checksum mismatch, which `quick-xml` 0.43 no longer puts in its own message.
+- `mcp_client` keeps its error for a server that selects an unsupported
+  protocol version; `rmcp` 3.14 and later refuse unknown versions first.
 
 Earlier changes remain in [the 1.23.3 notes](1.23.3.md).

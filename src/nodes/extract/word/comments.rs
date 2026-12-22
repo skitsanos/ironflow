@@ -73,6 +73,7 @@ fn parse_comments<R: BufRead>(xml: R, budget: &mut Budget<'_>) -> Result<Vec<Doc
         budget.charge_item("DOCX comment XML events")?;
         let event = reader
             .read_event_into(&mut buf)
+            .map_err(crate::util::xml::read_error)
             .map_err(|error| anyhow::anyhow!("extract_word: invalid word/comments.xml: {error}"))?;
         let event = document.decode(event, budget)?;
         let scope = document.word_xml(reader.resolver());

@@ -73,9 +73,12 @@ pub(in crate::nodes::extract) fn parse_relationships<R: BufRead, K>(
     let mut root_seen = false;
     loop {
         budget.charge_item(labels.events)?;
-        let event = reader.read_event_into(&mut buffer).map_err(|error| {
-            anyhow::anyhow!("{operation}: invalid XML in {}s: {error}", labels.noun)
-        })?;
+        let event = reader
+            .read_event_into(&mut buffer)
+            .map_err(crate::util::xml::read_error)
+            .map_err(|error| {
+                anyhow::anyhow!("{operation}: invalid XML in {}s: {error}", labels.noun)
+            })?;
         let event = decoder.decode(event, |bytes| budget.charge_output(bytes, labels.text))?;
         match event {
             Event::Start(ref start) | Event::Empty(ref start) => {

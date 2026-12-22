@@ -24,6 +24,7 @@ pub(super) fn slide_ids<R: BufRead>(xml: R, budget: &mut Budget<'_>) -> Result<V
         budget.charge_item("PPTX presentation XML events")?;
         let event = reader
             .read_event_into(&mut buffer)
+            .map_err(crate::util::xml::read_error)
             .map_err(|error| anyhow::anyhow!("extract_pptx: invalid presentation XML: {error}"))?;
         let event = decoder.decode(event, |bytes| {
             budget.charge_output(bytes, "PPTX presentation XML text")

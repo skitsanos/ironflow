@@ -323,20 +323,29 @@ async fn stdio_rejects_response_with_result_and_error() {
     assert!(error.contains("initialization failed"), "{error}");
 }
 
+/// rmcp refuses a version it does not know and accepts older ones that this
+/// node does not, so both refusals must read the same.
 #[tokio::test]
 async fn stdio_rejects_unsupported_negotiated_version() {
-    let temp = tempfile::tempdir().unwrap();
-    let trace = temp.path().join("mcp.jsonl");
-    let node = NodeRegistry::with_builtins().get("mcp_client").unwrap();
-    let error = node
-        .execute(
-            &initialize_config(&trace, "unsupported-version", "init"),
-            &empty_context(),
-        )
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("unsupported protocol version"), "{error}");
+    for (mode, selected) in [
+        ("unsupported-version", "2099-01-01"),
+        ("older-version", "2025-06-18"),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let trace = temp.path().join("mcp.jsonl");
+        let node = NodeRegistry::with_builtins().get("mcp_client").unwrap();
+        let error = node
+            .execute(&initialize_config(&trace, mode, "init"), &empty_context())
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains(&format!(
+                "unsupported protocol version '{selected}'; expected 2025-11-25"
+            )),
+            "{mode}: {error}"
+        );
+    }
 }
 
 #[tokio::test]

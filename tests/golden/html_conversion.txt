@@ -155,8 +155,8 @@ html_to_markdown ok "*   1\n    *   2\n        *   3\n            *   4\n       
 extract_html markdown ok "*   1\n    *   2\n        *   3\n            *   4\n                *   5\n                    1.  6\n                        1.  7"
 extract_html text ok "1\n\n2\n\n3\n\n4\n\n5\n\n6\n\n7"
 ## list_items_with_blocks
-html_to_markdown ok "*   para one\n\n    para two\n\n*   line\n    break\n*   ### heading\n\n    text\n*\n*"
-extract_html markdown ok "*   para one\n\n    para two\n\n*   line\n    break\n*   ### heading\n\n    text\n*\n*"
+html_to_markdown ok "*   para one\n\n    para two\n\n*   line  \n    break\n*   ### heading\n\n    text\n*\n*"
+extract_html markdown ok "*   para one\n\n    para two\n\n*   line  \n    break\n*   ### heading\n\n    text\n*\n*"
 extract_html text ok "para one\n\npara two\n\nline\nbreak\n\nheading\n\ntext"
 ## list_malformed
 html_to_markdown ok "*   unclosed\n*   second\n    *   inner\n    stray text\n\n    para in ul\n\n*   third\n\n*   orphan item\n\ntext only"
@@ -171,8 +171,8 @@ html_to_markdown ok "Term\n\nDefinition\n\nOther\n\nOne\n\nTwo"
 extract_html markdown ok "Term\n\nDefinition\n\nOther\n\nOne\n\nTwo"
 extract_html text ok "Term\nDefinition\nOther\nOne\nTwo"
 ## list_ten_ordered_items
-html_to_markdown ok "1.   a\n2.   b\n3.   c\n4.   d\n5.   e\n6.   f\n7.   g\n8.   h\n9.   i\n10.  j\n     k"
-extract_html markdown ok "1.   a\n2.   b\n3.   c\n4.   d\n5.   e\n6.   f\n7.   g\n8.   h\n9.   i\n10.  j\n     k"
+html_to_markdown ok "1.   a\n2.   b\n3.   c\n4.   d\n5.   e\n6.   f\n7.   g\n8.   h\n9.   i\n10.  j  \n     k"
+extract_html markdown ok "1.   a\n2.   b\n3.   c\n4.   d\n5.   e\n6.   f\n7.   g\n8.   h\n9.   i\n10.  j  \n     k"
 extract_html text ok "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk"
 ## quote_simple
 html_to_markdown ok "> quoted text\n\nafter"

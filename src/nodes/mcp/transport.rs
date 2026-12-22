@@ -5,6 +5,7 @@ use std::time::Duration;
 use anyhow::{Result, anyhow, bail};
 use http::{HeaderName, HeaderValue};
 use rmcp::model::ClientConfig;
+use rmcp::service::ClientInitializeError;
 use rmcp::transport::StreamableHttpClientTransport;
 use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
 use serde_json::Value;
@@ -13,7 +14,7 @@ use tokio::process::Command;
 use crate::nodes::child_process::{ChildProcessGuard, configure_command};
 use crate::util::outbound::{Guard, ensure_url_allowed};
 
-use super::config::McpTransport;
+use super::config::{McpTransport, unsupported_protocol};
 use super::session::McpSession;
 use super::stdio::StrictStdioTransport;
 
@@ -87,7 +88,7 @@ async fn initialize_stdio(
                 timeout.as_secs_f64()
             )
         })?
-        .map_err(|error| anyhow!("mcp_client: stdio initialization failed: {error}"))?;
+        .map_err(|error| initialization_error("stdio", error))?;
 
     Ok(McpSession::new(
         service,
@@ -123,9 +124,23 @@ async fn initialize_streamable_http(
                 timeout.as_secs_f64()
             )
         })?
-        .map_err(|error| anyhow!("mcp_client: Streamable HTTP initialization failed: {error}"))?;
+        .map_err(|error| initialization_error("Streamable HTTP", error))?;
 
     Ok(McpSession::new(service, McpTransport::StreamableHttp, None))
+}
+
+/// rmcp refuses a version it does not know before IronFlow sees the session,
+/// and lists versions this node does not accept. Report both refusals alike.
+fn initialization_error(transport: &str, error: ClientInitializeError) -> anyhow::Error {
+    match error {
+        ClientInitializeError::NoCompatibleProtocolVersion {
+            server_supported, ..
+        } if !server_supported.is_empty() => {
+            let selected: Vec<_> = server_supported.iter().map(ToString::to_string).collect();
+            unsupported_protocol(&selected.join(", "))
+        }
+        error => anyhow!("mcp_client: {transport} initialization failed: {error}"),
+    }
 }
 
 /// The transport's default client with the outbound destination guard

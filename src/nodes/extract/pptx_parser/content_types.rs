@@ -43,7 +43,10 @@ pub(super) fn parse_content_types<R: BufRead>(
     let mut xml_version = XmlVersion::Implicit1_0;
     loop {
         budget.checkpoint()?;
-        match reader.read_event_into(&mut buffer) {
+        match reader
+            .read_event_into(&mut buffer)
+            .map_err(crate::util::xml::read_error)
+        {
             Ok(Event::Decl(declaration)) => {
                 budget.charge_item("PPTX content-type XML events")?;
                 xml_version = declaration
