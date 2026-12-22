@@ -52,15 +52,19 @@ test("AWS signing enables SigV4a only on the patched SDK and bigint cohort", asy
   }
 });
 
-test("pinned Bun jobs include the patched embedded trust store", async () => {
-  const workflow = Bun.YAML.parse(await Bun.file(join(root, ".github/workflows/ci.yml")).text()) as {
-    jobs: Record<string, { steps: Array<{ uses?: string; with?: { "bun-version"?: string } }> }>;
-  };
-  for (const job of Object.values(workflow.jobs)) {
-    for (const step of job.steps.filter((step) => step.uses?.startsWith("oven-sh/setup-bun@"))) {
-      if (step.with?.["bun-version"]) {
-        expect(Bun.semver.satisfies(step.with["bun-version"], ">=1.4.4")).toBeTrue();
-      }
-    }
+test("no workflow holds Bun back from the latest release and its embedded trust store", async () => {
+  // Bun follows its latest release everywhere. A version input would freeze the
+  // embedded roots, which need Bun 1.4.4 or newer (IF-151).
+  const steps: Array<{ uses?: string; with?: Record<string, unknown> }> = [];
+  for (const file of new Bun.Glob(".github/workflows/*.yml").scanSync({ cwd: root, dot: true })) {
+    const { jobs } = Bun.YAML.parse(await Bun.file(join(root, file)).text()) as {
+      jobs: Record<string, { steps?: typeof steps }>;
+    };
+    for (const job of Object.values(jobs)) steps.push(...(job.steps ?? []));
+  }
+  const installers = steps.filter((step) => step.uses?.startsWith("oven-sh/setup-bun@"));
+  expect(installers.length).toBeGreaterThan(0);
+  for (const installer of installers) {
+    expect(Object.keys(installer.with ?? {}).filter((key) => key.startsWith("bun-version"))).toEqual([]);
   }
 });
