@@ -37,16 +37,21 @@ test("feature closure and harness arguments match the default and storage gates"
   expect(() => options(["--test"], definitions)).toThrow();
 });
 
-test("the hosted feature command propagates a library failure without expanding integration coverage", async () => {
+test("the hosted feature commands propagate a library failure, still run the storage binaries and expand no coverage", async () => {
   const workflow = Bun.YAML.parse(await Bun.file(join(import.meta.dir, "../../.github/workflows/ci.yml")).text()) as {
-    jobs: Record<string, { steps: { run?: string }[] }>;
+    jobs: Record<string, { steps: { if?: string; run?: string }[] }>;
   };
-  const command = workflow.jobs["rust-features"].steps.find(step => step.run?.includes("test_rust_targets.ts"))!.run!;
+  const [parallel, timed, ...others] = workflow.jobs["rust-features"].steps
+    .filter(step => step.run?.includes("test_rust_targets.ts"));
+  expect(others).toEqual([]);
+  // A failing first command must not skip the second one (IF-272).
+  expect(timed.if).toContain("!cancelled()");
   const root = await mkdtemp(join(tmpdir(), "ironflow-feature-job-"));
   try {
     await mkdir(join(root, "scripts"));
     await copyFile(join(import.meta.dir, "../test_rust_targets.ts"), join(root, "scripts/test_rust_targets.ts"));
-    const areas = ["storage", "storage_postgres", "storage_redis", "library_tls_boundaries", "cli", "scheduler", "documents"];
+    const areas = ["storage", "cli", "scheduler", "documents"];
+    const timedAreas = ["storage_postgres", "storage_redis", "library_tls_boundaries"];
     const metadata: Metadata = {
       workspace_root: root, target_directory: join(root, "target"),
       packages: [{
@@ -54,7 +59,7 @@ test("the hosted feature command propagates a library failure without expanding 
         features: { postgres: [], redis: [], "cjk-fonts": [] },
         targets: [
           { name: "ironflow", kind: ["lib"] }, { name: "ironflow", kind: ["bin"] },
-          ...[...areas, "nodes", "serial"].map(name => ({ name, kind: ["test"] })),
+          ...[...areas, ...timedAreas, "nodes", "serial"].map(name => ({ name, kind: ["test"] })),
         ],
       }],
     };
@@ -65,15 +70,19 @@ case " $* " in
   *" --features postgres,redis,cjk-fonts --lib "*) echo "test storage::tls::fixture ... FAILED"; exit 101 ;;
 esac
 `, { mode: 0o755 });
-    const child = Bun.spawnSync(["bash", "-ec", command], {
+    const run = (command: string) => Bun.spawnSync(["bash", "-ec", command], {
       cwd: root, env: { PATH: `${root}:${Bun.env.PATH}`, METADATA: JSON.stringify(metadata) },
     });
+    const child = run(parallel.run!);
     expect(child.exitCode).toBe(1);
     expect(child.stdout.toString()).toContain("storage::tls::fixture ... FAILED");
     expect(child.stderr.toString()).toContain("exit 101");
+    expect(run(timed.run!).exitCode).toBe(0);
     expect((await Bun.file(join(root, "trace")).text()).trim().split("\n")).toEqual([
       "test --no-fail-fast --message-format=json --features postgres,redis,cjk-fonts --lib "
-        + areas.map(name => "--test " + name).join(" ") + " -- --test-threads=1",
+        + areas.map(name => "--test " + name).join(" "),
+      "test --no-fail-fast --message-format=json --features postgres,redis,cjk-fonts "
+        + timedAreas.map(name => "--test " + name).join(" ") + " -- --test-threads=1",
     ]);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

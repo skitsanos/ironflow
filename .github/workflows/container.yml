@@ -20,9 +20,11 @@ permissions:
   contents: read
   packages: write
 
+# A release promotes the image built for its exact `main` commit, so a later
+# push must not cancel a running `main` build (IF-318).
 concurrency:
   group: container-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   REGISTRY: ghcr.io
@@ -33,6 +35,7 @@ jobs:
   publish:
     name: Publish linux/amd64 image
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
