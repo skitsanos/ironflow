@@ -26,6 +26,7 @@
 - Add or update Lua examples for public behavior. Keep `examples/catalog.json`, `examples/README.md`, fixtures, and checksums consistent when applicable.
 - Classify old plans and investigation notes honestly; do not present historical evidence as the current runtime contract.
 - After changing issue metadata or records, run `bun run scripts/issues_registry.ts generate` and then `bun run scripts/issues_registry.ts check`.
+- For `fresh-code-review` and `changes-review`, use the IronFlow registry instead of the skills' generic issue template. New `docs/issues/IF-NNN.md` records need YAML fields `id`, `title`, `priority` (P0-P3), `status: "open"` and `area`, a matching `# IF-NNN — Title`, `## Evidence and boundary` and `## Required outcome and acceptance`. Keep reviewer details in the body, not the frontmatter. Put reports and ledger entries in `docs/reviews/`; keep machine-specific run logs out of public tickets.
 
 ## Repository tooling
 
