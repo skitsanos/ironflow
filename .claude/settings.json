@@ -1,13 +1,16 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": ["Read(./.env)", "Read(./secrets/**)"]
+  },
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Edit|Write|MultiEdit",
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/protect-files.sh",
+            "command": "/usr/bin/env python3 \"$CLAUDE_PROJECT_DIR\"/.codex/hooks/protect_paths.py",
             "timeout": 5,
             "statusMessage": "Checking protected files..."
           }

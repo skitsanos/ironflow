@@ -1,5 +1,5 @@
 {
-  "description": "IronFlow session context and apply_patch protected-path safeguards; not a shell, read-access, or complete filesystem security boundary.",
+  "description": "IronFlow session context and protected-path safeguards for file edits; not a shell, read-access, or complete filesystem security boundary.",
   "hooks": {
     "SessionStart": [
       {

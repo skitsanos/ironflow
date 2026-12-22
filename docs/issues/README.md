@@ -6,8 +6,8 @@ priority, area, and title. The registry is generated with
 `bun run scripts/issues_registry.ts generate` and verified with
 `bun run scripts/issues_registry.ts check`.
 
-- Total findings: 317
-- Active findings: 0
+- Total findings: 319
+- Active findings: 1
 
 ## Working agreement
 
@@ -345,3 +345,5 @@ priority, area, and title. The registry is generated with
 | [IF-315](./IF-315.md) | P3 | Resolved | Repository policy | The shell syntax check parses pre-push but skips the integration gate |
 | [IF-316](./IF-316.md) | P3 | Resolved | CI coverage | Hosted feature tests omit feature-gated library unit tests |
 | [IF-317](./IF-317.md) | P2 | Resolved | Test isolation | PostgreSQL test fixtures implicitly select a database from dotenv |
+| [IF-318](./IF-318.md) | P2 | In progress | CI performance | CI caches no run can reuse, serial feature tests and cancellable release images |
+| [IF-319](./IF-319.md) | P2 | Resolved | Agent tooling | Claude Code and Codex protect different paths and see different skills |

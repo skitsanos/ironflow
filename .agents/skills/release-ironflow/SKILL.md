@@ -71,9 +71,9 @@ After approval:
 3. Commit and push the release branch only when the user authorized those actions.
 4. Open `release/X.Y.Z` to `main`, wait for approval, and merge according to
    repository policy. The push to `main` runs CI.
-5. Confirm the CI run for the exact `main` release commit passed. There is no
-   Windows cache-primer job; release builds manage their own per-target and
-   per-variant dependency caches, and cache hits are not an acceptance gate.
+5. Confirm the CI run for the exact `main` release commit passed. Release
+   builds compile every dependency without a cache, because GitHub lets no
+   other release read a cache saved by a tag (IF-318).
 6. Update local `main` with a fast-forward pull. Create an annotated `vX.Y.Z`
    tag only on the verified release commit.
 7. Prove the tag is reachable from `main` and its `Cargo.toml` contains the same
