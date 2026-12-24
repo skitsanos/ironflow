@@ -141,3 +141,24 @@ fn dtd_expansion_is_rejected_without_resolving_entities() {
         .unwrap_err();
     assert_eq!(error.to_string(), "XML DTDs are not supported");
 }
+
+struct Refused;
+impl Read for Refused {
+    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::other("extraction limit (32 bytes)"))
+    }
+}
+
+#[test]
+fn a_read_error_keeps_the_reason_and_not_only_the_kind() {
+    let refused = Reader::from_reader(BufReader::new(Refused))
+        .read_event_into(&mut Vec::new())
+        .unwrap_err();
+    let refused = read_error(refused).to_string();
+    assert!(refused.contains("extraction limit (32 bytes)"), "{refused}");
+
+    let mut reader = Reader::from_str("<r><!-- open");
+    reader.read_event().unwrap();
+    let unclosed = read_error(reader.read_event().unwrap_err()).to_string();
+    assert!(unclosed.contains("comment not closed"), "{unclosed}");
+}

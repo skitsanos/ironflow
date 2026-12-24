@@ -24,6 +24,7 @@ pub(super) fn extract_docx_metadata<R: BufRead>(
         budget.charge_item("DOCX metadata XML events")?;
         let event = reader
             .read_event_into(&mut buf)
+            .map_err(crate::util::xml::read_error)
             .map_err(|error| anyhow::anyhow!("extract_word: invalid {part}: {error}"))?;
         let event = document.decode(event, budget)?;
         match event {

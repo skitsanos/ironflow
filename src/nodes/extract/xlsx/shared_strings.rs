@@ -109,7 +109,10 @@ fn inspect<R: Read>(
     loop {
         checkpoint(execution)?;
         buffer.clear();
-        match xml.read_event_into(&mut buffer) {
+        match xml
+            .read_event_into(&mut buffer)
+            .map_err(crate::util::xml::read_error)
+        {
             Ok(Event::Start(event)) if !saw_sst && event.local_name().as_ref() == "sst" => {
                 saw_sst = true;
                 if let Some(count) = unique_count(&event)? {

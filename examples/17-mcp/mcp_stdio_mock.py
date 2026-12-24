@@ -84,9 +84,10 @@ def initialize_response(request, mode):
     request_id = request.get("id")
     if mode == "wrong-id":
         request_id = "not-the-request-id"
-    protocol_version = (
-        "2099-01-01" if mode == "unsupported-version" else "2025-11-25"
-    )
+    protocol_version = {
+        "unsupported-version": "2099-01-01",
+        "older-version": "2025-06-18",
+    }.get(mode, "2025-11-25")
     return {
         "jsonrpc": "1.0" if mode == "wrong-jsonrpc" else "2.0",
         "id": request_id,
@@ -133,6 +134,7 @@ def parse_args():
             "wrong-list-id",
             "wrong-jsonrpc",
             "unsupported-version",
+            "older-version",
             "result-and-error",
             "interleaved",
             "fragmented-ping",

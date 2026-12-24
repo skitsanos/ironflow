@@ -7,16 +7,16 @@
 # 2026-11-18: sqlx 0.9.1 resolves libsqlite3-sys 0.40.0, which bundles SQLite
 # 3.54.1.
 #
-# One reviewed exception is active (IF-231, reviewed 2026-11-18):
+# One reviewed exception is active (IF-231, reviewed 2026-12-14):
 #
-# RUSTSEC-2026-0543 (chrono 0.4.45) reports the crate as unmaintained. It
+# RUSTSEC-2026-0543 (chrono 0.4.46) reports the crate as unmaintained. It
 # names no vulnerability and has no patched version.
 #
 # Why it is not fixed: IronFlow's own time handling moved to jiff (IF-231,
 # finished 2026-11-18), but the cron crate evaluates schedules over chrono
 # types, so chrono remains in the graph. IronFlow's only use is
 # src/scheduler/cron_boundary.rs, which exchanges wall-clock values with cron
-# and enables no chrono feature.
+# and enables no chrono feature directly. cron 0.17.0 enables chrono's clock.
 #
 # Exposure: none known. IronFlow parses and formats no date with chrono.
 #
@@ -24,6 +24,6 @@
 # chrono, or when the advisory is withdrawn. scripts/tests/repository_policy.test.ts fails if
 # the entry outlives the crate, if another crate resolves chrono, if a chrono
 # feature is enabled here, or if another module imports it. Review again by
-# 2026-12-17.
+# 2027-01-14.
 [advisories]
 ignore = ["RUSTSEC-2026-0543"]

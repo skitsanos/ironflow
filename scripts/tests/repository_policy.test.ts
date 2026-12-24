@@ -346,6 +346,38 @@ describe("repository integration policy", () => {
     }
   });
 
+  test("every workflow job has its own time limit", async () => {
+    // IF-318: GitHub's default lets one hung test hold a runner for six hours.
+    for (const file of new Bun.Glob(".github/workflows/*.yml").scanSync({ cwd: repository, dot: true })) {
+      const { jobs } = Bun.YAML.parse(await read(file)) as {
+        jobs: Record<string, { uses?: string; "timeout-minutes"?: number }>;
+      };
+      for (const [name, job] of Object.entries(jobs)) {
+        if (job.uses) continue; // A reusable workflow sets the limit on its own jobs.
+        expect(job["timeout-minutes"], `${file}: ${name}`).toBeGreaterThan(0);
+        expect(job["timeout-minutes"], `${file}: ${name}`).toBeLessThanOrEqual(60);
+      }
+    }
+  });
+
+  test("dependency caches are saved only where a later run can read them", async () => {
+    // IF-318: a cache saved by a pull request or a tag is readable only by that
+    // same ref, so it takes the shared 10 GB budget and helps no other run.
+    const steps = async (file: string) => {
+      const { jobs } = Bun.YAML.parse(await read(file)) as {
+        jobs: Record<string, { steps?: Array<{ uses?: string; with?: Record<string, unknown> }> }>;
+      };
+      return Object.values(jobs).flatMap((job) => job.steps ?? [])
+        .filter((step) => step.uses?.startsWith("Swatinem/rust-cache@"));
+    };
+    const caches = await steps(".github/workflows/ci.yml");
+    expect(caches.length).toBeGreaterThan(0);
+    for (const cache of caches) {
+      expect(cache.with?.["save-if"]).toBe("${{ github.event_name != 'pull_request' }}");
+    }
+    expect(await steps(".github/workflows/release.yml")).toEqual([]);
+  });
+
   test("integration stores never use a fixed PostgreSQL password", async () => {
     const gate = await read("scripts/integration_gate.sh");
     const ci = await read(".github/workflows/ci.yml");
@@ -369,6 +401,7 @@ describe("repository integration policy", () => {
   test("container publication is gated by the store smoke and never moves latest from develop", async () => {
     const workflow = Bun.YAML.parse(await read(".github/workflows/container.yml")) as {
       on: { push: { paths: string[] } };
+      concurrency: { "cancel-in-progress": unknown };
       jobs: Record<string, {
         steps: Array<{
           id?: string;
@@ -378,6 +411,8 @@ describe("repository integration policy", () => {
         }>;
       }>;
     };
+    // A release promotes the image of its exact main commit, so main builds finish.
+    expect(workflow.concurrency["cancel-in-progress"]).toBe("${{ github.ref != 'refs/heads/main' }}");
     const steps = workflow.jobs.publish.steps;
     const metadata = steps.find((step) => step.id === "metadata")?.with;
     // Never let develop or an arbitrary manually selected ref move latest.
@@ -425,7 +460,13 @@ describe("repository integration policy", () => {
       const matches = toolchainMatchers.flatMap((pattern) => [...source.matchAll(pattern)]);
       expect(matches.map((match) => match.groups?.currentValue)).toEqual(installers.map(() => version));
     }
-    expect(dockerfile).toContain(`FROM rust:${version}-slim-bookworm@sha256:`);
+    const chef = dockerfile.split("FROM chef AS planner")[0];
+    expect(chef).toMatch(/^FROM rust:\d+\.\d+\.\d+-slim-bookworm@sha256:[a-f0-9]{64} AS chef$/m);
+    const setup = chef.split("cargo install cargo-chef")[0];
+    expect(setup).toContain("COPY rust-toolchain.toml ./");
+    expect(setup).toContain('rustup toolchain install "$version"');
+    expect(setup).toContain('rustup default "$version"');
+    expect(setup).toContain('test "$(rustc --version | cut -d \' \' -f 2)" = "$version"');
   });
 
   test("pre-commit and CI each parse every hook and gate script independently", async () => {

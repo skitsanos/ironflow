@@ -13,6 +13,13 @@ const DEFAULT_CLIENT_NAME: &str = "ironflow";
 const DEFAULT_CLIENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub(super) const PROTOCOL_VERSION: &str = "2025-11-25";
 
+/// The refusal of a server that selected a version other than ours.
+pub(super) fn unsupported_protocol(selected: &str) -> anyhow::Error {
+    anyhow!(
+        "mcp_client: server selected unsupported protocol version '{selected}'; expected {PROTOCOL_VERSION}"
+    )
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum McpTransport {
     Stdio,

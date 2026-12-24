@@ -69,7 +69,7 @@ pub(super) fn parse_pptx_slide<R: BufRead>(
         budget.checkpoint()?;
         match reader
             .read_event_into(&mut buffer)
-            .map_err(anyhow::Error::from)
+            .map_err(crate::util::xml::read_error)
             .and_then(|event| {
                 decoder.decode(event, |bytes| {
                     budget.charge_output(bytes, "PPTX decoded slide text")

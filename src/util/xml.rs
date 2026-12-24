@@ -80,6 +80,12 @@ pub(crate) fn attribute_value<'a>(
     Ok(value)
 }
 
+/// quick-xml's own message names only the kind of failure. The reason, such as
+/// an exceeded limit or a failed checksum, is its source, so report both.
+pub(crate) fn read_error(error: quick_xml::Error) -> anyhow::Error {
+    anyhow::anyhow!("{:#}", anyhow::Error::from(error))
+}
+
 fn validate_char(character: char, version: XmlVersion) -> Result<()> {
     let valid = match version {
         XmlVersion::Explicit1_1 => {

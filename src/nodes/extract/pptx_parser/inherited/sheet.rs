@@ -117,7 +117,7 @@ pub(super) fn parse_sheet(xml: &mut dyn BufRead, budget: &mut Budget<'_>) -> Res
         budget.charge_item("PPTX layout and master XML events")?;
         let event = reader
             .read_event_into(&mut buffer)
-            .map_err(anyhow::Error::from)
+            .map_err(crate::util::xml::read_error)
             .and_then(|event| {
                 decoder.decode(event, |bytes| {
                     budget.charge_output(bytes, "PPTX decoded layout and master text")

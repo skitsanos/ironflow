@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Reject apply_patch edits to repository paths that may contain secrets."""
+"""Reject agent edits to repository paths that may contain secrets.
+
+Codex (`.codex/hooks.json`) and Claude Code (`.claude/settings.json`) both run
+this script before an edit, so the two agents protect the same paths.
+"""
 
 from __future__ import annotations
 
@@ -14,6 +18,13 @@ PATCH_PATH = re.compile(
     re.MULTILINE,
 )
 MOVE_PATH = re.compile(r"^\*\*\* Move to:\s*(?P<path>.+?)\s*$", re.MULTILINE)
+# Tools that edit one file per call, and the input field that names it.
+FILE_TOOLS = {
+    "Edit": "file_path",
+    "Write": "file_path",
+    "MultiEdit": "file_path",
+    "NotebookEdit": "notebook_path",
+}
 PRIVATE_KEY_SUFFIXES = {".key", ".p12", ".pem", ".pfx"}
 PRIVATE_KEY_NAMES = {"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"}
 
@@ -51,6 +62,23 @@ def deny(reason: str) -> None:
     )
 
 
+def edited_paths(tool_name: str, tool_input: object) -> list[str]:
+    """Return the paths an edit names, or raise ValueError when it names none."""
+    fields = tool_input if isinstance(tool_input, dict) else {}
+    if tool_name != "apply_patch":
+        path = fields.get(FILE_TOOLS[tool_name])
+        if not isinstance(path, str) or not path.strip():
+            raise ValueError(f"Cannot inspect {tool_name} without a file path.")
+        return [path]
+    command = fields.get("command")
+    if not isinstance(command, str):
+        raise ValueError("Cannot inspect apply_patch without a string tool_input.command.")
+    matches = [*PATCH_PATH.finditer(command), *MOVE_PATH.finditer(command)]
+    if not matches:
+        raise ValueError("Cannot inspect apply_patch without explicit file paths.")
+    return [match.group("path") for match in matches]
+
+
 def main() -> int:
     try:
         payload = json.load(sys.stdin)
@@ -61,32 +89,28 @@ def main() -> int:
     if not isinstance(payload, dict):
         deny("Cannot inspect malformed protected-path hook input.")
         return 0
-    if payload.get("tool_name") != "apply_patch":
+    tool_name = payload.get("tool_name")
+    if tool_name != "apply_patch" and tool_name not in FILE_TOOLS:
         return 0
-    tool_input = payload.get("tool_input")
-    command = tool_input.get("command") if isinstance(tool_input, dict) else None
-    if not isinstance(command, str):
-        deny("Cannot inspect apply_patch without a string tool_input.command.")
-        return 0
-
-    matches = [*PATCH_PATH.finditer(command), *MOVE_PATH.finditer(command)]
-    if not matches:
-        deny("Cannot inspect apply_patch without explicit file paths.")
+    try:
+        paths = edited_paths(tool_name, payload.get("tool_input"))
+    except ValueError as error:
+        deny(str(error))
         return 0
     cwd = payload.get("cwd")
     if cwd is not None and not isinstance(cwd, str):
-        deny("Cannot resolve apply_patch paths without a valid working directory.")
+        deny(f"Cannot resolve {tool_name} paths without a valid working directory.")
         return 0
     root = Path(cwd) if cwd else Path.cwd()
-    for match in matches:
-        path = normalize(match.group("path"))
+    for raw_path in paths:
+        path = normalize(raw_path)
         if reason := protected_reason(path):
             deny(f"Blocked protected path '{path}': {reason}.")
             return 0
         try:
             resolved = (root / Path(path)).resolve(strict=False)
         except (OSError, RuntimeError, ValueError):
-            deny("Cannot safely resolve an apply_patch target.")
+            deny(f"Cannot safely resolve an {tool_name} target.")
             return 0
         if reason := protected_reason(normalize(str(resolved))):
             deny(f"Blocked protected target of '{path}': {reason}.")

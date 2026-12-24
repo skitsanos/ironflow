@@ -23,9 +23,12 @@ pub(in crate::nodes::extract) fn parse_numbering_defs<R: BufRead>(
 
     loop {
         budget.charge_item("DOCX numbering XML events")?;
-        let event = reader.read_event_into(&mut buf).map_err(|error| {
-            anyhow::anyhow!("extract_word: invalid word/numbering.xml: {error}")
-        })?;
+        let event = reader
+            .read_event_into(&mut buf)
+            .map_err(crate::util::xml::read_error)
+            .map_err(|error| {
+                anyhow::anyhow!("extract_word: invalid word/numbering.xml: {error}")
+            })?;
         let event = document.decode(event, budget)?;
         let scope = document.word_xml(reader.resolver());
         match event {

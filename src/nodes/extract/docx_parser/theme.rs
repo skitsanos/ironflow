@@ -22,9 +22,12 @@ pub(in crate::nodes::extract) fn parse_theme_colors<R: BufRead>(
 
     loop {
         budget.charge_item("DOCX theme XML events")?;
-        let event = reader.read_event_into(&mut buf).map_err(|error| {
-            anyhow::anyhow!("extract_word: invalid word/theme/theme1.xml: {error}")
-        })?;
+        let event = reader
+            .read_event_into(&mut buf)
+            .map_err(crate::util::xml::read_error)
+            .map_err(|error| {
+                anyhow::anyhow!("extract_word: invalid word/theme/theme1.xml: {error}")
+            })?;
         let event = document.decode(event, budget)?;
         match event {
             Event::Start(ref event) | Event::Empty(ref event) => {

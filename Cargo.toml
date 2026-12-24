@@ -1,6 +1,6 @@
 [package]
 name = "ironflow"
-version = "1.24.0"
+version = "1.24.1"
 edition = "2024"
 # IF-162: integration tests are declared below as area binaries; see tests/<area>/main.rs.
 autotests = false
@@ -55,7 +55,7 @@ aws-smithy-http-client = { version = "1.5.2", features = ["rustls-aws-lc"] }
 aws-smithy-runtime-api = { version = "1.21.0", features = ["client"] }
 http-body-util = "0.1"
 csv = "1.4.0"
-jsonschema = "0.66"
+jsonschema = "0.67"
 dotenvy = "0.15.7"
 sha2 = "0.11"
 md-5 = "0.11"
@@ -76,12 +76,12 @@ unicode-script = "0.5.8"
 # the default `ego-tree` backend is off (IF-237). Keep all three, and ammonia's
 # html5ever, on one release line: a second html5ever in the graph means htmd
 # and IronFlow no longer share one tree type.
-htmd = { version = "0.7.0", default-features = false, features = ["rcdom"] }
+htmd = { version = "0.8.0", default-features = false, features = ["rcdom"] }
 markup5ever_rcdom = "0.40"
 html5ever = "0.40"
-ammonia = "4.1.2"
+ammonia = "4.2.7"
 zip = "9.0.5"
-quick-xml = "0.42.0"
+quick-xml = "0.43.0"
 calamine = { version = "0.40", default-features = false }
 lopdf = { version = "0.48", default-features = false }
 image = { version = "0.25.10", default-features = false, features = [

@@ -30,14 +30,13 @@ jobs:
       tag: ${{ steps.verify.outputs.tag }}
       revision: ${{ steps.verify.outputs.revision }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.4.5
       - name: Verify release tag before building archives
         id: verify
         env:
@@ -53,6 +52,9 @@ jobs:
     name: Build ${{ matrix.platform.target }}${{ matrix.suffix }}
     needs: guard
     runs-on: ${{ matrix.platform.os }}
+    timeout-minutes: 60
+    # No dependency cache: one saved by a tag is readable only by that tag, so
+    # the next release could never use it and it evicted CI caches (IF-318).
     env:
       ARCHIVE: ironflow-${{ needs.guard.outputs.tag }}-${{ matrix.platform.target }}${{ matrix.suffix }}
     strategy:
@@ -78,13 +80,8 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
-          toolchain: 1.100.1
+          toolchain: 1.101.0
           targets: ${{ matrix.platform.target }}
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          shared-key: release-${{ matrix.platform.target }}${{ matrix.suffix }}
-          cache-workspace-crates: false
 
       - name: Install musl tools (Linux)
         if: matrix.platform.target == 'x86_64-unknown-linux-musl'
@@ -148,6 +145,7 @@ jobs:
     name: Create GitHub Release
     needs: [guard, build]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -176,7 +174,7 @@ jobs:
           if grep -Fxq "$TAG" <<< "$tags"; then echo "Release already exists: $TAG"; exit 1; fi
 
       - name: Create release
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3
         with:
           tag_name: ${{ needs.guard.outputs.tag }}
           target_commitish: ${{ needs.guard.outputs.revision }}

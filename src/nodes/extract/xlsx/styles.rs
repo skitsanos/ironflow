@@ -99,7 +99,10 @@ fn inspect<R: Read>(part: R, max_bytes: u64, execution: Option<&ExecutionControl
     loop {
         checkpoint(execution)?;
         buffer.clear();
-        match xml.read_event_into(&mut buffer) {
+        match xml
+            .read_event_into(&mut buffer)
+            .map_err(crate::util::xml::read_error)
+        {
             Ok(Event::Start(element)) => {
                 // The whole tag bounds any attribute value inside it, with no
                 // need to agree with calamine on how attributes are parsed.
