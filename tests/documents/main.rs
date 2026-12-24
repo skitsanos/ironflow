@@ -44,8 +44,6 @@ mod test_html_conversion_golden;
 mod test_html_depth_limit;
 #[path = "../test_html_link_text.rs"]
 mod test_html_link_text;
-#[path = "../test_html_markdown_output_budget.rs"]
-mod test_html_markdown_output_budget;
 #[path = "../test_image_output_safety.rs"]
 mod test_image_output_safety;
 #[path = "../test_image_resize_safety.rs"]

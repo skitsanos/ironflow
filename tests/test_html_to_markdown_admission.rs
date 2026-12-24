@@ -5,13 +5,13 @@ use ironflow::engine::types::Context;
 use ironflow::nodes::NodeRegistry;
 use serde_json::json;
 
-struct EnvOverride {
+pub(super) struct EnvOverride {
     key: &'static str,
     previous: Option<std::ffi::OsString>,
 }
 
 impl EnvOverride {
-    fn set(key: &'static str, value: &str) -> Self {
+    pub(super) fn set(key: &'static str, value: &str) -> Self {
         let previous = std::env::var_os(key);
         // The serial test binary runs one test at a time.
         unsafe { std::env::set_var(key, value) };

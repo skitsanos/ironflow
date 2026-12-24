@@ -4,14 +4,14 @@
 //! widest cell on every row, so a small document could produce output far
 //! above the limit.
 
-use std::time::{Duration, Instant};
+use super::test_html_to_markdown_admission::EnvOverride;
 
 use ironflow::engine::types::Context;
 use ironflow::nodes::NodeRegistry;
 use serde_json::json;
 
-/// Default `IRONFLOW_MAX_EXTRACT_OUTPUT_BYTES`.
-const OUTPUT_LIMIT: usize = 50 * 1024 * 1024;
+// Exercise the real byte boundary without making runner speed part of the test.
+const OUTPUT_LIMIT: usize = 256 * 1024;
 
 async fn extract_html(html: &str) -> anyhow::Result<String> {
     let directory = tempfile::tempdir().unwrap();
@@ -52,17 +52,13 @@ fn assert_output_refusal(node: &str, result: anyhow::Result<String>) {
 }
 
 async fn assert_both_refuse(html: &str) {
-    let started = Instant::now();
+    assert!(html.len() < OUTPUT_LIMIT);
+    let _limit = EnvOverride::set(
+        "IRONFLOW_MAX_EXTRACT_OUTPUT_BYTES",
+        &OUTPUT_LIMIT.to_string(),
+    );
     assert_output_refusal("html_to_markdown", html_to_markdown(html).await);
     assert_output_refusal("extract_html", extract_html(html).await);
-    // Each node writes up to the limit before it refuses, which took 30 s on
-    // a loaded CI runner in an unoptimized build. The bound only shows the
-    // conversion stops; the refusal above is the property under test.
-    assert!(
-        started.elapsed() < Duration::from_secs(180),
-        "took {:?}",
-        started.elapsed()
-    );
 }
 
 /// A header cell of `width` bytes and `rows` one-character rows. The padded
@@ -88,14 +84,13 @@ fn quoted_lines(levels: usize, lines: usize) -> String {
 
 #[tokio::test]
 async fn a_padded_table_cannot_multiply_its_widest_cell_past_the_output_limit() {
-    // 1 MiB of input; padded, 200 rows of 1 MiB each.
-    assert_both_refuse(&wide_table(1024 * 1024, 200)).await;
+    assert_both_refuse(&wide_table(4096, 100)).await;
 }
 
 #[tokio::test]
 async fn nested_block_quotes_cannot_multiply_their_lines_past_the_output_limit() {
-    // About 600 KB of input; 120 levels prefix 300,000 lines with 240 bytes.
-    assert_both_refuse(&quoted_lines(120, 300_000)).await;
+    // 120 levels prefix each line with 240 bytes.
+    assert_both_refuse(&quoted_lines(120, 1500)).await;
 }
 
 #[tokio::test]
@@ -103,7 +98,7 @@ async fn nested_lists_cannot_multiply_their_lines_past_the_output_limit() {
     let html = format!(
         "{}<pre>{}</pre>{}",
         "<ul><li>".repeat(60),
-        "x\n".repeat(300_000),
+        "x\n".repeat(1500),
         "</li></ul>".repeat(60)
     );
     assert_both_refuse(&html).await;
@@ -116,7 +111,7 @@ async fn nested_ordered_lists_cannot_multiply_their_lines_past_the_output_limit(
     let html = format!(
         "{}<pre>{}</pre>{}",
         "<ol><li>".repeat(60),
-        "x\n".repeat(300_000),
+        "x\n".repeat(1500),
         "</li></ol>".repeat(60)
     );
     assert_both_refuse(&html).await;
@@ -124,13 +119,14 @@ async fn nested_ordered_lists_cannot_multiply_their_lines_past_the_output_limit(
 
 #[tokio::test]
 async fn a_table_inside_quotes_and_lists_is_charged_for_both_multipliers() {
-    // IF-237: 64 KiB of header cell over 100 rows is 6.4 MB padded; 12 quote
-    // levels and 12 list levels then prefix each of its lines.
+    // IF-237: the padded table alone fits; nesting adds 72 bytes per line.
+    let table = wide_table(240, 900);
+    assert!(html_to_markdown(&table).await.unwrap().len() < OUTPUT_LIMIT);
     let html = format!(
         "{}{}{}{}{}",
         "<blockquote>".repeat(12),
         "<ul><li>".repeat(12),
-        wide_table(64 * 1024, 900),
+        table,
         "</li></ul>".repeat(12),
         "</blockquote>".repeat(12)
     );
