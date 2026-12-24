@@ -405,7 +405,13 @@ forwarded-header and node credential redaction for values IronFlow knows.
 ## Dependency advisories
 
 `cargo audit --deny warnings` fails on every vulnerability and warning that is
-not listed in `.cargo/audit.toml`. Three advisories published after the 1.21.0
+not listed in `.cargo/audit.toml`.
+
+IronFlow requires `ammonia` 4.2.7 or later for HTML sanitization, including
+sanitized Markdown output. This excludes the affected 4.2.x releases in
+[RUSTSEC-2026-0716](https://rustsec.org/advisories/RUSTSEC-2026-0716.html).
+
+Three advisories published after the 1.21.0
 release were handled on 2026-11-12 ([IF-173](issues/IF-173.md)):
 
 | Advisory | Crate | Outcome |
@@ -569,7 +575,7 @@ Renovate adds a note to the update pull request. Before changing that file:
    locator and ZIP64 record bounds, and the abutment rule.
 3. Check what the reader allocates from archive fields before
    `Admitted::confirm` runs: the ZIP64 extensible data sector in
-   `Zip64CentralDirectoryEnd::parse` (bounded by the record size the
+   `Zip64CentralDirectoryEnd::read_extensible_data_sector` (bounded by the record size the
    preflight charges to the metadata budget), the entry table capacity in
    `read_central_header`, and the per-entry name, extra-field and comment
    buffers in `read/mod.rs`.

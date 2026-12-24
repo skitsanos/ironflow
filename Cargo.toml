@@ -1,6 +1,6 @@
 [package]
 name = "ironflow"
-version = "1.24.1-dev.1"
+version = "1.24.1-dev.2"
 edition = "2024"
 # IF-162: integration tests are declared below as area binaries; see tests/<area>/main.rs.
 autotests = false
@@ -79,7 +79,7 @@ unicode-script = "0.5.8"
 htmd = { version = "0.8.0", default-features = false, features = ["rcdom"] }
 markup5ever_rcdom = "0.40"
 html5ever = "0.40"
-ammonia = "4.1.2"
+ammonia = "4.2.7"
 zip = "9.0.5"
 quick-xml = "0.43.0"
 calamine = { version = "0.40", default-features = false }

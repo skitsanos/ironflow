@@ -6,6 +6,13 @@ publication is verified separately.
 
 ## Dependencies
 
+- Rust 1.101.0 is pinned for local builds, CI, release binaries and Docker.
+  The Docker builder installs and checks the repository toolchain before
+  building cargo-chef, independently of the bootstrap image's compiler.
+
+- Updated the HTML sanitizer to `ammonia` 4.2.7 and raised the minimum
+  version to address [RUSTSEC-2026-0716](https://rustsec.org/advisories/RUSTSEC-2026-0716.html).
+
 - Every direct crate is locked at its newest release, including `jsonschema`
   0.67, `htmd` 0.8 and `quick-xml` 0.43. `calamine` still brings its own
   `quick-xml` 0.42.

@@ -460,7 +460,13 @@ describe("repository integration policy", () => {
       const matches = toolchainMatchers.flatMap((pattern) => [...source.matchAll(pattern)]);
       expect(matches.map((match) => match.groups?.currentValue)).toEqual(installers.map(() => version));
     }
-    expect(dockerfile).toContain(`FROM rust:${version}-slim-bookworm@sha256:`);
+    const chef = dockerfile.split("FROM chef AS planner")[0];
+    expect(chef).toMatch(/^FROM rust:\d+\.\d+\.\d+-slim-bookworm@sha256:[a-f0-9]{64} AS chef$/m);
+    const setup = chef.split("cargo install cargo-chef")[0];
+    expect(setup).toContain("COPY rust-toolchain.toml ./");
+    expect(setup).toContain('rustup toolchain install "$version"');
+    expect(setup).toContain('rustup default "$version"');
+    expect(setup).toContain('test "$(rustc --version | cut -d \' \' -f 2)" = "$version"');
   });
 
   test("pre-commit and CI each parse every hook and gate script independently", async () => {

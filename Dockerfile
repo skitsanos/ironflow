@@ -1,15 +1,21 @@
 # syntax=docker/dockerfile:1
 
-# Build the pinned helper on the digest-pinned official Rust image.
+# Bootstrap Rustup from a verified image even when Docker Hub trails stable.
 FROM rust:1.100.1-slim-bookworm@sha256:47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a AS chef
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' ca-certificates)" ge '20250419~deb12u2' \
-    && rm -rf /var/lib/apt/lists/* \
-    && cargo install cargo-chef --version 0.1.78 --locked
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
+COPY rust-toolchain.toml ./
+RUN version="$(awk -F '"' '/^channel = / {print $2}' rust-toolchain.toml)" \
+    && test -n "$version" \
+    && rustup toolchain install "$version" --profile minimal --no-self-update \
+    && rustup default "$version" \
+    && test "$(rustc --version | cut -d ' ' -f 2)" = "$version" \
+    && cargo install cargo-chef --version 0.1.78 --locked
 
 ARG FEATURES="postgres redis cjk-fonts"
 
