@@ -425,7 +425,7 @@ depended on directly ([IF-231](issues/IF-231.md)):
 
 | Advisory | Crate | Outcome |
 | --- | --- | --- |
-| [RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543.html) | `chrono` | Reported as unmaintained; no vulnerability and no patched version. IronFlow moved its own time handling to `jiff` on 2026-11-18. Only the scheduler adapter and `cron` still depend on `chrono`; see the reviewed exception below. |
+| [RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543.html) | `chrono` | Reported as unmaintained; no vulnerability and no patched version. IronFlow moved its own time handling to `jiff` on 2026-11-18. The final dependency was removed with `cron` 0.18. |
 | [RUSTSEC-2026-0555](https://rustsec.org/advisories/RUSTSEC-2026-0555.html) | `chrono-tz` | Removed. Schedule time zones now use `jiff` with the IANA database compiled into the binary, and the exception is retired. The policy test fails if `chrono-tz` returns to `Cargo.lock`. |
 
 Updating `calamine` was not free of risk. Version 0.38 builds a style record
@@ -460,25 +460,10 @@ until 2026-11-18, when `sqlx` 0.9.1 resolved `libsqlite3-sys` 0.40.0 (SQLite
 3.54.1). Releases up to 1.22.0 bundle SQLite 3.51.3: with those, do not point
 `db_query` or `db_exec` at SQLite files that an untrusted party can write.
 
-### chrono exception (RUSTSEC-2026-0543)
+### chrono exception (RUSTSEC-2026-0543), retired
 
-The advisory reports `chrono` as unmaintained. It names no vulnerability and
-no version fixes it ([IF-231](issues/IF-231.md)).
-
-- **Dependency path.** IronFlow requests no features on its direct dependency
-  on `chrono` 0.4.46. The scheduler's `cron` 0.17.0 dependency enables `clock`
-  transitively. Check both paths with `cargo tree --locked --all-features -e features -i chrono`.
-- **Exposure.** IronFlow parses no date and formats none with
-  `chrono`: `scheduler/cron_boundary.rs` passes it wall-clock values built
-  field by field and reads the next match back. The `cron` crate does its
-  calendar arithmetic on `chrono` types. A future defect in that arithmetic
-  would not be fixed upstream.
-- **Exit.** The entry is removed when `cron` and its IronFlow adapter no longer
-  resolve `chrono`, or when the advisory is withdrawn. A repository policy test fails
-  if the entry outlives the crate in `Cargo.lock`, if any crate other than
-  `cron` and IronFlow itself resolves it, if IronFlow enables one of
-  its features, or if a module other than the adapter imports it. Reviewed on
-  2026-12-14; review again by 2027-01-14.
+With `cron` 0.18 the scheduler uses `jiff` throughout. The lockfile policy
+rejects both `chrono` and `chrono-tz` (IF-231). No audit exceptions remain.
 
 ### Scheduled audit
 

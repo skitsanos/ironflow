@@ -9,7 +9,7 @@ tree, `OFL.txt` in the release archives, `fonts-OFL.txt` in the image).
 This file is generated from `Cargo.lock` by
 `bun --no-env-file scripts/third_party_notices.ts write`; do not edit it by
 hand. It covers every crate reachable from IronFlow through normal or build
-dependencies with all Cargo features enabled (548 crates), so it also lists
+dependencies with all Cargo features enabled (554 crates), so it also lists
 crates that only the `-full` archives and the container image include. Rows
 carry no version: the exact versions linked into a binary are those in the
 `Cargo.lock` of the source revision it was built from. Where a crate offers
@@ -28,6 +28,7 @@ at the listed source.
 | --- | --- | --- | --- |
 | ab_glyph_rasterizer | Apache-2.0 | Apache-2.0 | https://github.com/alexheretic/ab-glyph |
 | adler2 | 0BSD OR MIT OR Apache-2.0 | MIT | https://github.com/oyvindln/adler2 |
+| adler32furious | MIT OR Apache-2.0 | MIT | https://github.com/srijs/adler32furious |
 | aes | MIT OR Apache-2.0 | MIT | https://github.com/RustCrypto/block-ciphers |
 | ahash | MIT OR Apache-2.0 | MIT | https://github.com/tkaitchuck/ahash |
 | aho-corasick | Unlicense OR MIT | MIT | https://github.com/BurntSushi/aho-corasick |
@@ -111,7 +112,6 @@ at the listed source.
 | cfg-if | MIT OR Apache-2.0 | MIT | https://github.com/rust-lang/cfg-if |
 | cfg_aliases | MIT | MIT | https://github.com/katharostech/cfg_aliases |
 | chacha20 | MIT OR Apache-2.0 | MIT | https://github.com/RustCrypto/stream-ciphers |
-| chrono | MIT OR Apache-2.0 | MIT | https://github.com/chronotope/chrono |
 | cipher | MIT OR Apache-2.0 | MIT | https://github.com/RustCrypto/traits |
 | clap | MIT OR Apache-2.0 | MIT | https://github.com/clap-rs/clap |
 | clap_builder | MIT OR Apache-2.0 | MIT | https://github.com/clap-rs/clap |
@@ -146,14 +146,23 @@ at the listed source.
 | csv | Unlicense/MIT | MIT | https://github.com/BurntSushi/rust-csv |
 | csv-core | Unlicense/MIT | MIT | https://github.com/BurntSushi/rust-csv |
 | ctutils | Apache-2.0 OR MIT | MIT | https://github.com/RustCrypto/utils |
+| darling | MIT | MIT | https://github.com/TedDriggs/darling |
+| darling_core | MIT | MIT | https://github.com/TedDriggs/darling |
+| darling_macro | MIT | MIT | https://github.com/TedDriggs/darling |
 | data-encoding | MIT | MIT | https://github.com/ia0/data-encoding |
 | debug_unsafe | MIT OR Apache-2.0 | MIT | https://github.com/RoDmitry/debug_unsafe |
 | deflate64 | MIT | MIT | https://github.com/anatawa12/deflate64-rs |
 | der | Apache-2.0 OR MIT | MIT | https://github.com/RustCrypto/formats |
 | deranged | MIT OR Apache-2.0 | MIT | https://github.com/jhpratt/deranged |
+| diesel | MIT OR Apache-2.0 | MIT | https://github.com/diesel-rs/diesel |
+| diesel_attribute_parser | MIT OR Apache-2.0 | MIT | https://github.com/diesel-rs/diesel/ |
+| diesel_derives | MIT OR Apache-2.0 | MIT | https://github.com/diesel-rs/diesel/ |
+| diesel_table_macro_syntax | MIT OR Apache-2.0 | MIT | https://github.com/diesel-rs/diesel/ |
 | digest | MIT OR Apache-2.0 | MIT | https://github.com/RustCrypto/traits |
 | displaydoc | MIT OR Apache-2.0 | MIT | https://github.com/yaahc/displaydoc |
 | dotenvy | MIT | MIT | https://github.com/allan2/dotenvy |
+| downcast-rs | MIT OR Apache-2.0 | MIT | https://github.com/marcianx/downcast-rs |
+| dsl_auto_type | MIT OR Apache-2.0 | MIT | https://crates.io/crates/dsl_auto_type |
 | dtoa | MIT OR Apache-2.0 | MIT | https://github.com/dtolnay/dtoa |
 | dtoa-short | MPL-2.0 | MPL-2.0 | https://github.com/upsuper/dtoa-short |
 | dunce | CC0-1.0 OR MIT-0 OR Apache-2.0 | Apache-2.0 | https://gitlab.com/kornelski/dunce |
@@ -238,8 +247,6 @@ at the listed source.
 | hyper | MIT | MIT | https://github.com/hyperium/hyper |
 | hyper-rustls | Apache-2.0 OR ISC OR MIT | MIT | https://github.com/rustls/hyper-rustls |
 | hyper-util | MIT | MIT | https://github.com/hyperium/hyper-util |
-| iana-time-zone | MIT OR Apache-2.0 | MIT | https://github.com/strawlab/iana-time-zone |
-| iana-time-zone-haiku | MIT OR Apache-2.0 | MIT | https://github.com/strawlab/iana-time-zone |
 | icu_collections | Unicode-3.0 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | icu_locale_core | Unicode-3.0 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | icu_locale_fallback | Unicode-3.0 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
@@ -251,6 +258,7 @@ at the listed source.
 | icu_provider | Unicode-3.0 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | icu_segmenter | Unicode-3.0 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | icu_segmenter_data | Unicode-3.0 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
+| ident_case | MIT/Apache-2.0 | MIT | https://github.com/TedDriggs/ident_case |
 | idna | MIT OR Apache-2.0 | MIT | https://github.com/servo/rust-url/ |
 | idna_adapter | Apache-2.0 OR MIT | MIT | https://github.com/hsivonen/idna_adapter |
 | image | MIT OR Apache-2.0 | MIT | https://github.com/image-rs/image |
@@ -376,7 +384,6 @@ at the listed source.
 | r-efi | MIT OR Apache-2.0 OR LGPL-2.1-or-later | MIT | https://github.com/r-efi/r-efi |
 | rand | MIT OR Apache-2.0 | MIT | https://github.com/rust-random/rand |
 | rand_core | MIT OR Apache-2.0 | MIT | https://github.com/rust-random/rand_core |
-| rand_core | MIT OR Apache-2.0 | MIT | https://github.com/rust-random/rand |
 | rand_pcg | MIT OR Apache-2.0 | MIT | https://github.com/rust-random/rngs |
 | rangemap | MIT/Apache-2.0 | MIT | https://github.com/jeffparsons/rangemap |
 | read-fonts | MIT OR Apache-2.0 | MIT | https://github.com/googlefonts/fontations |
@@ -429,12 +436,14 @@ at the listed source.
 | simd_cesu8 | Apache-2.0 OR MIT | MIT | https://github.com/seancroach/simd_cesu8 |
 | simdutf8 | MIT OR Apache-2.0 | MIT | https://github.com/rusticstuff/simdutf8 |
 | siphasher | MIT OR Apache-2.0 | MIT | https://github.com/jedisct1/rust-siphash |
+| sirocco | MIT OR Apache-2.0 | MIT | https://github.com/srijs/sirocco |
 | skrifa | MIT OR Apache-2.0 | MIT | https://github.com/googlefonts/fontations |
 | slab | MIT | MIT | https://github.com/tokio-rs/slab |
 | smallvec | MIT OR Apache-2.0 | MIT | https://github.com/smallvec/smallvec |
 | socket2 | MIT OR Apache-2.0 | MIT | https://github.com/rust-lang/socket2 |
 | spin | MIT | MIT | https://github.com/mvdnes/spin-rs.git |
 | spki | Apache-2.0 OR MIT | MIT | https://github.com/RustCrypto/formats |
+| sqlstate | MIT OR Apache-2.0 | MIT | https://github.com/diesel-rs/diesel |
 | sqlx | MIT OR Apache-2.0 | MIT | https://github.com/launchbadge/sqlx |
 | sqlx-core | MIT OR Apache-2.0 | MIT | https://github.com/launchbadge/sqlx |
 | sqlx-macros | MIT OR Apache-2.0 | MIT | https://github.com/launchbadge/sqlx |
@@ -529,9 +538,6 @@ at the listed source.
 | weezl | MIT OR Apache-2.0 | MIT | https://github.com/image-rs/weezl |
 | which | MIT | MIT | https://github.com/harryfei/which-rs.git |
 | whoami | Apache-2.0 OR BSL-1.0 OR MIT | MIT | https://github.com/ardaku/whoami |
-| windows-core | MIT OR Apache-2.0 | MIT | https://github.com/microsoft/windows-rs |
-| windows-implement | MIT OR Apache-2.0 | MIT | https://github.com/microsoft/windows-rs |
-| windows-interface | MIT OR Apache-2.0 | MIT | https://github.com/microsoft/windows-rs |
 | windows-link | MIT OR Apache-2.0 | MIT | https://github.com/microsoft/windows-rs |
 | windows-registry | MIT OR Apache-2.0 | MIT | https://github.com/microsoft/windows-rs |
 | windows-result | MIT OR Apache-2.0 | MIT | https://github.com/microsoft/windows-rs |
@@ -593,7 +599,7 @@ Each license below applies to the crates whose "Used under" column names it.
 
 ### MIT
 
-Used by 462 crates.
+Used by 468 crates.
 
 ```text
 MIT License
