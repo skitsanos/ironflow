@@ -135,51 +135,11 @@ describe("repository integration policy", () => {
     const locked = (await read("Cargo.lock")).match(/name = "libsqlite3-sys"\nversion = "(\d+)\.(\d+)\.\d+"/);
     expect(locked).not.toBeNull();
     const fixed = Number(locked![1]) > 0 || Number(locked![2]) >= 39;
-    // IF-231: chrono is reported as unmaintained and has no patched version.
-    // The exception must go when the crate leaves the lockfile, and no
-    // unreviewed exception may join these two. chrono-tz carried a third
-    // until named zones moved to jiff; it must not come back.
+    // IF-231: cron 0.18 removed the final chrono dependency.
     const lockfile = await read("Cargo.lock");
-    const expected = fixed ? [] : ["RUSTSEC-2026-0459"];
-    if (lockfile.includes('name = "chrono"\n')) expected.push("RUSTSEC-2026-0543");
-    expect(advisories.ignore).toEqual(expected);
+    expect(advisories.ignore).toEqual(fixed ? [] : ["RUSTSEC-2026-0459"]);
+    expect(lockfile).not.toContain('name = "chrono"\n');
     expect(lockfile).not.toContain('name = "chrono-tz"\n');
-  });
-
-  test("chrono is used only at the cron boundary", async () => {
-    // IF-231 stage 2: the scheduler's own time types are jiff. The cron crate
-    // still evaluates over chrono, so one adapter converts for it. A chrono
-    // type anywhere else in the scheduler would let naive-as-UTC values leak
-    // back into zone arithmetic.
-    // IF-231 stage 3: records, wire payloads, leases and clocks are jiff, and
-    // every stored form is written by src/util/timestamp.rs. A chrono type in
-    // another module would bring back a second formatter for the same bytes.
-    // IF-231 stage 4: the date_format node reads its own strftime dialect
-    // (src/nodes/utility/strftime) over jiff types.
-    const allowed = ["src/scheduler/cron_boundary.rs"];
-    const users: string[] = [];
-    for await (const file of new Bun.Glob("src/**/*.rs").scan(repository)) {
-      if (/\bchrono::|\buse chrono\b/.test(await read(file))) users.push(file);
-    }
-    expect(users.sort()).toEqual(allowed);
-    // Nothing of IronFlow's own serializes a chrono value any more, and
-    // jiff's serde feature stays off (the manifest test pins it), so a timestamp field
-    // without an explicit form does not compile.
-    // The adapter needs chrono's types only: no clock, serde or locale
-    // feature may be turned on for IronFlow's own use.
-    const { dependencies } = Bun.TOML.parse(await read("Cargo.toml")) as {
-      dependencies: Record<string, { "default-features"?: boolean; features?: string[] }>;
-    };
-    expect(dependencies.chrono["default-features"]).toBeFalse();
-    expect(dependencies.chrono.features).toBeUndefined();
-    // Only cron and IronFlow's cron adapter depend on chrono. Another parent
-    // means a dependency or feature brought it back.
-    const parents = (await read("Cargo.lock"))
-      .split("[[package]]")
-      .filter((block) => /^ "chrono"(,| \d)/m.test(block))
-      .map((block) => block.match(/name = "([^"]+)"/)![1])
-      .sort();
-    expect(parents).toEqual(["cron", "ironflow"]);
   });
 
   test("a scheduled run audits the default branch and runs no other job", async () => {
